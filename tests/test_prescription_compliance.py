@@ -273,3 +273,109 @@ def test_load_external_coverage_reads_config(tmp_path, monkeypatch):
     )
     got = pc.load_external_coverage()
     assert len(got) == 1 and got[0]["covers"] == {"mobility"}
+
+
+# --- name tolerance (bracket suffixes, carrier titles, markdown) -----------
+
+SIDE_PLANK_MD = (
+    "### Side Plank mit Drehung nach unten (T-Reach)\n"
+    "- **Soll-Frequenz:** alle 2 Tage\n"
+)
+MOBI_MD = (
+    "### Schulter-Mobilisation + Atemübungen — Physio-Protokoll\n"
+    "- **Soll-Frequenz:** alle 2 Tage\n"
+)
+
+
+def _act(day, name, description="", type_="WeightTraining"):
+    return {
+        "start_date_local": f"{day}T08:00:00",
+        "name": name,
+        "type": type_,
+        "description": description,
+    }
+
+
+def test_side_plank_with_bracket_suffix_in_description():
+    acts = [
+        _act(
+            "2026-11-27",
+            "Schicht D – Seitkette vor dem Sweet Spot",
+            "- Side Plank mit Drehung nach unten (T-Reach): 3x 12 Wdh je Seite",
+        )
+    ]
+    assert (
+        pc.compute_prescription_compliance(SIDE_PLANK_MD, date(2026, 11, 29), acts)
+        == []
+    )
+
+
+def test_side_plank_with_markdown_bold_line():
+    acts = [
+        _act(
+            "2026-11-27",
+            "Schicht D – Seitkette vor dem Sweet Spot",
+            "**Side Plank mit Drehung nach unten (T-Reach):** 3x 12 Wdh je Seite",
+        )
+    ]
+    assert (
+        pc.compute_prescription_compliance(SIDE_PLANK_MD, date(2026, 11, 29), acts)
+        == []
+    )
+
+
+def test_carrier_title_with_shortened_exercise_name():
+    acts = [_act("2026-11-28", "Schicht D – Side Plank mit Drehung")]
+    assert (
+        pc.compute_prescription_compliance(SIDE_PLANK_MD, date(2026, 11, 29), acts)
+        == []
+    )
+
+
+def test_mobility_session_variant_title_counts():
+    acts = [_act("2026-11-28", "Schulter-Mobilisation + Atmung", type_="Workout")]
+    assert (
+        pc.compute_prescription_compliance(MOBI_MD, date(2026, 11, 29), acts) == []
+    )
+
+
+def test_similar_title_with_other_exercise_does_not_count():
+    md = "### Single-Leg Hip Thrust\n- **Soll-Frequenz:** alle 2 Tage\n"
+    acts = [_act("2026-11-28", "Single-Leg Squat Tag")]
+    findings = pc.compute_prescription_compliance(md, date(2026, 11, 29), acts)
+    assert [f["status"] for f in findings] == ["never"]
+
+
+def test_old_execution_still_overdue():
+    acts = [_act("2026-11-13", "Schicht D – Side Plank mit Drehung")]
+    findings = pc.compute_prescription_compliance(
+        SIDE_PLANK_MD, date(2026, 11, 29), acts
+    )
+    assert findings and findings[0]["status"] == "overdue"
+
+
+# --- regression t-2203: three stale 🔴 findings of 2026-12-04 ----------------
+
+T2203_MD = (
+    "### Schulter-Mobilisation + Atemübungen\n- **Soll-Frequenz:** alle 2 Tage\n\n"
+    "### Side Plank mit Drehung nach unten (T-Reach)\n- **Soll-Frequenz:** alle 3 Tage\n\n"
+    "### Single-Leg Hip Thrust\n- **Soll-Frequenz:** alle 7 Tage\n"
+)
+
+
+def test_t2203_three_stale_findings_resolved():
+    acts = [
+        _act("2026-12-03", "Schulter-Mobi + Atmung", type_="Workout"),
+        _act(
+            "2026-12-03",
+            "Schicht D – Rumpf-Ausdauer ohne Beinlast",
+            "Side Plank mit Drehung nach unten (T-Reach), Füße gestapelt: 3x12/Seite",
+        ),
+        _act(
+            "2026-11-30",
+            "Glute-Segment 1/2 KW49",
+            "Single-Leg Hip Thrust: 3×8/Seite | RPE 7 | Hüfte oben halten",
+        ),
+    ]
+    findings = pc.compute_prescription_compliance(T2203_MD, date(2026, 12, 4), acts)
+    assert findings == []

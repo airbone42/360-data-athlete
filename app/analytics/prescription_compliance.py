@@ -196,6 +196,16 @@ def parse_prescriptions(progressions_md: str) -> list[dict]:
     return out
 
 
+def _strip_markdown(text: str) -> str:
+    """Drop bold/italic markers so ``**Name:** 3x12`` parses like ``Name: 3x12``."""
+    return re.sub(r"[*_]{1,3}", "", text)
+
+
+def _strip_brackets(name: str) -> str:
+    """Remove bracketed qualifiers: ``Side Plank (T-Reach)`` → ``Side Plank``."""
+    return " ".join(re.sub(r"[\(\[][^)\]]*[\)\]]", " ", name).split())
+
+
 def _remember(index: dict[str, date], name: str, day: date) -> None:
     if name and (name not in index or index[name] < day):
         index[name] = day
@@ -230,17 +240,36 @@ def _load_logged_names(
             continue
         if day < cutoff or day > today:
             continue
-        _remember(sessions_seen, _normalise(str(activity.get("name") or "")), day)
+        title = str(activity.get("name") or "")
+        _remember(sessions_seen, _normalise(title), day)
+        # "Schicht D – Side Plank mit Drehung": the text after the dash is
+        # the carried exercise/block. Only multi-word segments count.
+        for seg in re.split(r"\s+[—–-]\s+", title)[1:]:
+            seg_n = _normalise(_strip_brackets(seg))
+            if len(seg_n.split()) >= 3:
+                _remember(sessions_seen, seg_n, day)
         if activity.get("type") not in STRENGTH_ACTIVITY_TYPES:
             continue
-        parsed, _unparsed = parse_description(str(activity.get("description") or ""))
+        parsed, _unparsed = parse_description(
+            _strip_markdown(str(activity.get("description") or ""))
+        )
         for ex in parsed:
-            norm = _normalise(ex.name or "")
-            # One- and two-letter fragments would "contain" half the
-            # prescriptions in the substring match below.
-            if len(norm) >= 3:
-                _remember(seen, norm, day)
+            # Bracketed qualifiers ("(T-Reach)") and variant suffixes are
+            # indexed twice, with and without, so either spelling matches.
+            for variant in (ex.name or "", _strip_brackets(ex.name or "")):
+                norm = _normalise(variant)
+                if len(norm) >= 3:
+                    _remember(seen, norm, day)
     return seen, sessions_seen
+
+
+def _token_eq(a: str, b: str) -> bool:
+    """Equal, or one is an abbreviation (prefix, ≥ 4 chars) of the other:
+    "mobi" ~ "mobilisation"."""
+    if a == b:
+        return True
+    short, long_ = sorted((a, b), key=len)
+    return len(short) >= 4 and long_.startswith(short)
 
 
 def _match_session(name: str, sessions: dict[str, date]) -> date | None:
@@ -249,15 +278,37 @@ def _match_session(name: str, sessions: dict[str, date]) -> date | None:
     Prefix, not containment: "Schulter-Mobilisation + Atemübungen
     (Urlaubsfassung)" is that block, while a session that merely mentions an
     exercise somewhere in its title is not proof the exercise ran.
+
+    Tolerated variants: a leading carrier label before a dash ("Schicht D –
+    Side Plank mit Drehung"), and a block title whose first two or more
+    words agree and only the last word differs ("Schulter-Mobilisation +
+    Atmung" vs "… + Atemübungen").
     """
     target = _normalise(name)
     if not target:
         return None
+    t_tokens = target.split()
     best: date | None = None
     for logged, day in sessions.items():
+        if best is not None and day <= best:
+            continue
         if logged == target or logged.startswith(target + " "):
-            if best is None or day > best:
-                best = day
+            best = day
+            continue
+        l_tokens = logged.split()
+        common = 0
+        for a, b in zip(t_tokens, l_tokens):
+            if not _token_eq(a, b):
+                break
+            common += 1
+        # Truncated title (logged is a leading part of the prescription, ≥ 3
+        # words) or both differ only in their last word (≥ 2 shared words).
+        if (common == len(l_tokens) and common >= 3) or (
+            common >= 2
+            and common >= len(t_tokens) - 1
+            and common >= len(l_tokens) - 1
+        ):
+            best = day
     return best
 
 
