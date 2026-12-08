@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from app import sports
 from app.api.intervals_cache import CachedIntervalsClient
-from app.utils.activity_helpers import activity_date
+from app.utils.activity_helpers import activity_date, effective_description
 
 logger = logging.getLogger(__name__)
 
@@ -233,7 +233,9 @@ def _slim_activity(activity: dict, *, is_endurance: bool = False) -> dict:
     """
     from app.utils.sanitize import escape_for_prompt
 
-    description_raw = activity.get("description")
+    # Manual (Tricorder ✓) activities carry no description of their own; the
+    # text lives on the paired event, attached by `_attach_event_descriptions`.
+    description_raw = effective_description(activity) or None
     # Full workout descriptions (Pull + Grip + Schulter-AR + Bizeps + Core) regularly
     # reach 2–4 KB. The previous 1200-char cap silently dropped trailing blocks —
     # the specialist then saw only WU + start of HAUPTTEIL, missed e.g. Bizeps-Curl
@@ -254,6 +256,8 @@ def _slim_activity(activity: dict, *, is_endurance: bool = False) -> dict:
         "primary_zone": _compute_primary_zone(activity),
         "exercises_seen": _extract_exercises_seen(description_raw),
     }
+    if description_raw and not (activity.get("description") or "").strip():
+        slim["description_source"] = "paired_event"
     if is_endurance:
         slim["session_avg_hr"] = activity.get("average_heartrate")
         slim["session_max_hr"] = activity.get("max_heartrate")
@@ -318,6 +322,29 @@ async def _fetch_extended_activities(athlete_id: str, current_date: str, weeks: 
     return await client.get_activities(oldest, current_date)
 
 
+async def _attach_event_descriptions(client, sessions: list[dict]) -> list[dict]:
+    """Add ``event_description`` to activities that have no text of their own.
+
+    Fail-soft: an unreachable event leaves the activity as it was.
+    """
+
+    async def _one(activity: dict) -> dict:
+        event_id = activity.get("paired_event_id")
+        if (activity.get("description") or "").strip() or not event_id:
+            return activity
+        try:
+            event = await client.get_event(str(event_id))
+        except Exception:
+            logger.warning(
+                "fetch_type_history: could not fetch paired event %s of activity %s",
+                event_id, activity.get("id"),
+            )
+            return activity
+        return {**activity, "event_description": (event or {}).get("description")}
+
+    return list(await asyncio.gather(*[_one(s) for s in sessions]))
+
+
 async def fetch_type_history(
     athlete_id: str,
     date_str: str,
@@ -337,6 +364,7 @@ async def fetch_type_history(
         matches = _filter_activities(extended, directive)
 
     sessions = matches[:max_sessions]
+    sessions = await _attach_event_descriptions(CachedIntervalsClient(athlete_id), sessions)
 
     # Messages only exist for endurance activities (Run/Ride)
     is_endurance = _is_endurance(directive)

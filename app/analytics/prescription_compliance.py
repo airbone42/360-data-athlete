@@ -45,7 +45,7 @@ import re
 import unicodedata
 from datetime import date, timedelta
 
-from app.utils.activity_helpers import activity_date
+from app.utils.activity_helpers import activity_date, effective_description
 
 # Activity types whose description lists exercises. Run / ride descriptions
 # are prose and intervals, parsing them would only add noise names.
@@ -251,7 +251,7 @@ def _load_logged_names(
         if activity.get("type") not in STRENGTH_ACTIVITY_TYPES:
             continue
         parsed, _unparsed = parse_description(
-            _strip_markdown(str(activity.get("description") or ""))
+            _strip_markdown(effective_description(activity))
         )
         for ex in parsed:
             # Bracketed qualifiers ("(T-Reach)") and variant suffixes are
@@ -400,7 +400,7 @@ def _latest_alias_execution(
         if day is None or (best is not None and day <= best):
             continue
         hay = [f" {_normalise(str(activity.get('name') or ''))} "]
-        description = str(activity.get("description") or "")
+        description = effective_description(activity)
         if activity.get("type") in STRENGTH_ACTIVITY_TYPES:
             parsed, _ = parse_description(description)
             hay += [f" {_normalise(ex.name or '')} " for ex in parsed]

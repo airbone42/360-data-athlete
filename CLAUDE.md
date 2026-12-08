@@ -59,7 +59,7 @@ Briefing template: `commands/training.md` step 3b (type history as full JSON; en
 - **HR zones:** copy the sport's line from `context.hrZones` verbatim, LTHR from `athlete_status.md`; never from memory. Ride uses Ride zones (the `Ride` line or a documented bike-HR section in `athlete_status.md`), never Run zones; label every HR table Run or Ride. On indoor rides watts lead, HR is a cap (`HR cap 131 bpm` after the watt target, accepted by R012 and the linter). Easy-run ceiling below Z3 (R010); treadmill dosing R031; no HR target on run steps < 60 s or strides (R040).
 - **No measurement artifacts as findings** for `coach-analyst`: the minute-0–10 HR spike, stride pace from laps ≤ 30 s, surface/elevation without a same-route baseline (`commands/analyse.md`). Head-coach judgment.
 - **Warm-up drills** run in exactly one warm-up per day (run > plyo > strength); `scripts/check_warmup_overlap.py` warns on duplicates at push.
-- **Last-seen dates** come from `exercises_seen` in the type history (`history_fetcher._extract_exercises_seen`), never from a session name, a NOTE or memory.
+- **Last-seen dates** come from `exercises_seen` in the type history (`history_fetcher._extract_exercises_seen`), never from a session name, a NOTE or memory. A manual activity (Tricorder tick, no description) takes the text from its paired event, incl. `-> Feedback:` lines; an event marked `Nicht gemacht` counts as not executed (`activity_helpers.effective_description`, also used by the prescription compliance).
 - **Compare stimulus blocks, not session averages** — use `main_block` / `work_blocks` and `comparison_unit` (`history_fetcher._extract_blocks`); without lap data say "session average" instead of comparing.
 
 ## Planning rules
