@@ -186,6 +186,22 @@ NINJA_PILLAR_KEYWORDS: dict[str, list[str]]
 NINJA_TAG_TO_PILLAR: dict[str, list[str]]
 NINJA_PILLAR_KEYWORDS, NINJA_TAG_TO_PILLAR = _load_ninja_pillars()
 
+
+def _load_ninja_non_pillar_names() -> list[str]:
+    """Title substrings (lowercase) of rehab/mobility blocks that never count
+    as a ninja pillar, even when tagged ``upperbody`` (optional yaml key
+    ``non_pillar_name_keywords``)."""
+    import yaml
+
+    from app.utils.paths import resolve_config
+
+    with open(resolve_config("ninja_saeulen.yaml"), encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+    return [str(k).lower() for k in (raw.get("non_pillar_name_keywords") or [])]
+
+
+NINJA_NON_PILLAR_NAMES: list[str] = _load_ninja_non_pillar_names()
+
 # Backward-compatibility aliases — will be removed once all callers migrate
 # to the new names. Currently re-exported so external scripts and tests can
 # keep working during the rename transition.

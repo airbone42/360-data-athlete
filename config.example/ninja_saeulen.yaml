@@ -13,3 +13,7 @@ tag_to_pillar:
   upperbody: [Pull, Push]
   core: [Core]
   plyo: [Explosive Power]
+# non_pillar_name_keywords: title substrings (lowercase) of rehab/mobility
+# blocks that carry the upperbody tag but train no pillar; they are skipped in
+# the pillar history. Athlete-specific: extend in the consumer's config/.
+non_pillar_name_keywords: []

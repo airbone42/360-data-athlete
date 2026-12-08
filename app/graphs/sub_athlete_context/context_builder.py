@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from app.analytics.recovery import (
     MUSCLE_OVERLAP_RULES,
     NINJA_PILLAR_KEYWORDS,
+    NINJA_NON_PILLAR_NAMES,
     NINJA_TAG_TO_PILLAR,
     RECOVERY_RULES,
     RECOVERY_SPACING_HEADER,
@@ -1116,6 +1117,7 @@ def _format_daily_digest(notes: list[dict], today: date) -> str:
 # Aliases for local use (canonical source: app.analytics.recovery)
 _NINJA_PILLAR_KEYWORDS = NINJA_PILLAR_KEYWORDS
 _NINJA_TAG_TO_PILLAR = NINJA_TAG_TO_PILLAR
+_NINJA_NON_PILLAR_NAMES = NINJA_NON_PILLAR_NAMES
 
 
 def _strip_warmup_cooldown(notes: str) -> str:
@@ -1158,6 +1160,14 @@ def _strip_warmup_cooldown(notes: str) -> str:
     return notes
 
 
+def _is_non_pillar_block(activity: dict) -> bool:
+    """True for standing rehab/mobility blocks (e.g. band external rotation)
+    whose title matches ``non_pillar_name_keywords`` — they carry the
+    ``upperbody`` tag for scheduling but train no ninja pillar."""
+    name = str(activity.get("name") or "").lower()
+    return any(kw in name for kw in _NINJA_NON_PILLAR_NAMES)
+
+
 def _detect_ninja_pillar(activity: dict) -> list[str]:
     """Detect which ninja pillars were trained in an activity.
 
@@ -1166,6 +1176,8 @@ def _detect_ninja_pillar(activity: dict) -> list[str]:
     portions of coaching_notes are stripped before the keyword scan — a
     warm-up wrist-mobility exercise must not count as a Grip-pillar session.
     """
+    if _is_non_pillar_block(activity):
+        return []
     pillars: set[str] = set()
     tags = [str(t).lower() for t in (activity.get("tags") or [])]
 
@@ -1199,6 +1211,8 @@ def _compute_last_ninja_pillar_history(activities: list[dict], n: int = 5) -> st
 
     ninja_sessions: list[str] = []
     for a in reversed(activities):
+        if _is_non_pillar_block(a):
+            continue
         tags = [str(t).lower() for t in (a.get("tags") or [])]
         pillars = _detect_ninja_pillar(a)
         if not pillars and not (pillar_tags & set(tags)):
