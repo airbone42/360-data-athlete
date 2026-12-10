@@ -8,10 +8,9 @@ two research agents) collaborate to
 plan, push, and review training — grounded in intervals.icu, Garmin
 and (optionally) Telegram.
 
-This repository is the **open-source engine**, free to self-host. A
-managed, turnkey version — same coaching core, no setup — is hosted at
-[360dataathlete.com](https://www.360dataathlete.com) for people who'd
-rather not run it themselves.
+This repository is the **open-source engine**, free to self-host.
+Looking for a hosted version instead? Email
+[info@tobiaszander.de](mailto:info@tobiaszander.de).
 
 > **Experimental, self-hosted, and not medical advice.** It began as a
 > coding experiment with multi-agent systems, with sport training as the
@@ -683,8 +682,8 @@ a plugin), see
 
 ## What this is NOT
 
-- **This repository** is the open-source engine — not the managed
-  product. On the self-hosted path there is no SLA, no support, and no
+- **This repository** is the open-source engine — not a managed
+  service. On the self-hosted path there is no SLA, no support, and no
   training or medical advice.
 - Not for beginners or anyone without a solid endurance / strength
   training background and medical clearance
@@ -740,10 +739,9 @@ To report a security issue, open an issue or email
 fitness trainer and AI enthusiast.
 
 Built first for the maintainer's own training, and still used for it
-daily. The hosted service at
-[360dataathlete.com](https://www.360dataathlete.com) grew out of it;
-this repository is the same engine, kept open so you can read exactly
-how the coach reasons — and self-host it if you want to.
+daily. The engine is kept open so you can read exactly how the coach
+reasons — and self-host it if you want to. A hosted version is
+available on request: [info@tobiaszander.de](mailto:info@tobiaszander.de).
 
 The interesting question this project asks isn't "can LLMs coach an
 athlete?" — that's obviously a long way off. It's **"how far can Claude
