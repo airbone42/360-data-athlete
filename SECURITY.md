@@ -1,6 +1,6 @@
 # Security
 
-This is an **experimental** project. The threat model below describes what
+This is a **self-hosted** project. The threat model below describes what
 the framework does and does not defend against. Read it before exposing
 the system to data you care about.
 
@@ -74,8 +74,8 @@ You — the operator — are responsible for:
 - Preferred: open a GitHub issue with the `security` label.
 - Sensitive disclosures: email
   [info@tobiaszander.de](mailto:info@tobiaszander.de).
-- Expect a response within a week or so — this is a personal experiment,
-  not a maintained product.
+- Expect a response within a week or so — the project is maintained by
+  one person, without a support contract.
 
 ## What gets rotated on a credential leak
 

@@ -149,5 +149,5 @@ fully. Pull from upstream only what you trust.
    message (the git log is the change history).
 4. The maintainer announces the fix in the relevant GitHub release.
 
-There is no embargo, no CVE process, no coordinated disclosure. This is a
-personal experiment, not a maintained product.
+There is no embargo, no CVE process, no coordinated disclosure. The project
+is maintained by one person, without a support contract.

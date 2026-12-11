@@ -2,11 +2,10 @@
 
 Thanks for the interest. A few things to know up front.
 
-## This is a personal experiment
+## How this project is maintained
 
-The framework is maintained for the author's own training and as a
-testbed for multi-agent architectures on top of Claude Code. There is
-no roadmap, no SLA, and no commitment to accept contributions or
+The framework is maintained for the author's own training and used
+for it every day. There is no roadmap, no SLA, and no commitment to accept contributions or
 respond quickly. Wrapper-friendly is the design — see
 [wrapper.example/](wrapper.example/) for how to build a private
 athlete repo on top of this plugin without forking.

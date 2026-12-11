@@ -1,7 +1,7 @@
 # 360° Data Athlete — multi-agent coach (framework)
 
-> Experimental multi-agent system running entirely inside Claude Code.
-> Not a product. Not training advice. See [README.md](README.md) and
+> Multi-agent training coach running entirely inside Claude Code.
+> Not medical advice. See [README.md](README.md) and
 > [SECURITY.md](SECURITY.md) for the threat model and intended use.
 
 ## Role: head coach

@@ -12,12 +12,10 @@ This repository is the **open-source engine**, free to self-host.
 Looking for a hosted version instead? Email
 [info@tobiaszander.de](mailto:info@tobiaszander.de).
 
-> **Experimental, self-hosted, and not medical advice.** It began as a
-> coding experiment with multi-agent systems, with sport training as the
-> problem domain, and still evolves weekly. On the self-hosted path there
-> is no warranty, no support, and no audit — and it does **not** replace
-> a coach or sports-medical advice. Use it with a solid training
-> background, at your own risk.
+> **Self-hosted, and not medical advice.** On the self-hosted path there
+> is no warranty and no support, and it does **not** replace a coach or
+> sports-medical advice. Use it with a solid training background, at
+> your own risk.
 
 ---
 
@@ -54,28 +52,25 @@ session start, so stale progression entries are noticed right away.
 
 ---
 
-## Framing
+## Why it trains you differently
 
-This is not a multi-agent example. For pure multi-agent orchestration
-there are better-fitting frameworks (LangChain / LangGraph, AutoGen,
-CrewAI). What this project explores is something else: **Claude Code as
-a general-purpose agent harness, applied to a domain that isn't code.**
+Most training plans are written weeks ahead and hope life cooperates.
+This coach works the other way round: every morning it starts from how
+you actually recovered and builds today's session from there. Training
+planning is full of conflicting constraints (HRV vs. schedule, injury
+vs. progression, weather vs. pillar rotation, endurance vs. strength),
+and the coach weighs them every single day instead of once per block.
 
-Claude Code is usually marketed for software engineering — but it
-already ships everything you need to drive a long-running, file-backed,
-sub-agent-orchestrating workflow against a real-world domain: namespaced
-sub-agents with isolated context, slash commands, hooks, MCP servers,
-plugins, persistent state in plain files, terminal + Telegram surfaces.
-Training planning is the test bench: it has conflicting constraints
-(HRV vs. schedule, injury vs. progression, weather vs. pillar rotation),
-persistent state across days, and an actual human (the maintainer) who
-pushes back when the system gets it wrong. Every rule in the framework
-exists because at some point that pushback exposed a gap.
+The rules are earned, not invented. The maintainer trains with it
+daily, and every rule in the framework exists because at some point a
+real session exposed a gap: a plan that was too cautious, intensity
+too soon after a hard day, a heart-rate zone taken from the wrong
+sport. Each gap became a validator rule or a coaching policy, so the
+same mistake does not reach you twice.
 
-If you came for the agent design, the
-[architecture doc](docs/architecture.md), `agents/*.md`, and
-`framework/CLAUDE.md` are the interesting parts. If you came for
-training: read on.
+If you came for training: read on. If you want to see how the coach
+reasons, the [architecture doc](docs/architecture.md), `agents/*.md`,
+and `framework/CLAUDE.md` are where the design lives.
 
 ---
 
@@ -673,12 +668,10 @@ a plugin), see
 - Structured endurance athletes (running / triathlon) with 5+ years of
   consistent training and a solid sports-physiology vocabulary, who
   want to read along with how the system reasons rather than rely on it
+- Athletes who combine endurance with strength, ninja or mobility work
+  and want one coach that balances all of it around their recovery
 - Operators who are comfortable running Python scripts and editing
   markdown configs
-- People exploring how Claude Code behaves as a generic agent harness
-  on a non-code domain (with sub-agents, plugins, persistent file
-  state, terminal + chat surfaces) — not people looking for a generic
-  multi-agent orchestration framework
 
 ## What this is NOT
 
@@ -688,8 +681,6 @@ a plugin), see
 - Not for beginners or anyone without a solid endurance / strength
   training background and medical clearance
 - Not hardened against active abuse — see [SECURITY.md](SECURITY.md)
-- Not stable — agent definitions, configs, and validator rules evolve
-  weekly
 
 ### Specifically: the clinical-consultant agent
 
@@ -712,7 +703,7 @@ or move on.
 
 ## Security
 
-This is an experimental system. Read [SECURITY.md](SECURITY.md) before
+This is a self-hosted system. Read [SECURITY.md](SECURITY.md) before
 exposing it to data you care about. Key points:
 
 - External text from intervals.icu NOTEs, Garmin activities,
@@ -743,22 +734,11 @@ daily. The engine is kept open so you can read exactly how the coach
 reasons — and self-host it if you want to. A hosted version is
 available on request: [info@tobiaszander.de](mailto:info@tobiaszander.de).
 
-The interesting question this project asks isn't "can LLMs coach an
-athlete?" — that's obviously a long way off. It's **"how far can Claude
-Code go as a generic agent harness when the domain has nothing to do
-with code?"** Sub-agents, slash commands, hooks, plugins, MCP servers,
-persistent file-backed state — these primitives work just as well for
-training planning, where the failure modes are domain-specific
-(silent over-conservatism, false-positive pillar attribution, sport-
-specific HR-zone confusion) rather than syntactic.
-
-If pure multi-agent orchestration is what you need, LangChain /
-LangGraph / AutoGen are the better fit and the LangChain folks have
-written more thoughtfully about it than I will. What you might find
-useful here is the *harness pattern* — how Claude Code's defaults
-(plain-text agents, plain-text configs, plain-file state, terminal +
-chat surfaces) compose into something that survives weeks of real-world
-pushback from a domain expert who refuses to let the system bluff.
+The goal is simple: training that fits how you actually are today, not
+how a plan from three weeks ago assumed you would be. Every session
+comes with its reasoning, so you can check it, push back, and learn
+why the coach decided what it did. It has survived months of daily use
+by an athlete who refuses to let it bluff.
 
 The [architecture doc](docs/architecture.md), `framework/CLAUDE.md`,
 and the agent definitions in `agents/` are where the design lives.
@@ -772,7 +752,7 @@ liability, no obligation to share back.
 
 ## Contributing
 
-This project is maintained as a personal experiment. Pull requests are
-welcome but not actively solicited — see
+This project is maintained alongside the maintainer's own daily
+training. Pull requests are welcome but not actively solicited — see
 [CONTRIBUTING.md](CONTRIBUTING.md) for what kinds of contributions make
 sense and what doesn't.
