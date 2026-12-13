@@ -16,11 +16,15 @@ _STATUS_3_PER_WEEK = "- **balance_sessions_per_week:** 3\n"
 
 
 class _StubClient:
-    def __init__(self, events=None):
+    def __init__(self, events=None, activities=None):
         self._events = events or []
+        self._activities = activities or []
 
     async def get_events(self, start, end):  # noqa: D401
         return self._events
+
+    async def get_activities(self, start, end):  # noqa: D401
+        return self._activities
 
 
 async def _fake_push(athlete_id, events, dry_run=False, date_str=None):
@@ -35,7 +39,16 @@ def _balance_event(date_str: str, name: str = "Balance A"):
     }
 
 
-def _wire(monkeypatch, events, status: str, captured: dict):
+def _balance_activity(date_str: str, minutes: int = 12, tags=("balance",)):
+    return {
+        "start_date_local": f"{date_str}T06:00:00",
+        "tags": list(tags),
+        "moving_time": minutes * 60,
+        "name": "Balance",
+    }
+
+
+def _wire(monkeypatch, events, status: str, captured: dict, activities=None):
     def fake_build(target_date, travel=False, leg_conflict=False, rotation=None):
         captured["called"] = True
         captured["rotation"] = rotation
@@ -44,7 +57,7 @@ def _wire(monkeypatch, events, status: str, captured: dict):
         }
 
     monkeypatch.setattr(gbr, "build_rotation_workout", fake_build)
-    monkeypatch.setattr(pw, "CachedIntervalsClient", lambda athlete_id=None: _StubClient(events))
+    monkeypatch.setattr(pw, "CachedIntervalsClient", lambda athlete_id=None: _StubClient(events, activities))
     monkeypatch.setattr(pw, "_push", _fake_push)
     monkeypatch.setattr(pw, "prepare_workout_events", lambda workouts, date_str: [dict(w) for w in workouts])
     monkeypatch.setattr(pw, "_read_config", lambda path: status)
@@ -53,7 +66,8 @@ def _wire(monkeypatch, events, status: str, captured: dict):
 def test_no_config_keeps_pushing_daily(monkeypatch):
     """An athlete without the key sees the pre-existing behaviour."""
     captured: dict = {}
-    _wire(monkeypatch, [_balance_event("2026-09-09")], "", captured)
+    _wire(monkeypatch, [_balance_event("2026-09-09")], "", captured,
+          activities=[_balance_activity("2026-09-09")])
     pw._auto_push_balance("2026-09-10", [], "athlete1")
     assert captured.get("called") is True
 
@@ -65,14 +79,16 @@ def test_budget_reached_skips_the_push(monkeypatch):
         _balance_event("2026-09-06"),
         _balance_event("2026-09-08"),
     ]
-    _wire(monkeypatch, events, _STATUS_3_PER_WEEK, captured)
+    activities = [_balance_activity(d) for d in ("2026-09-04", "2026-09-06", "2026-09-08")]
+    _wire(monkeypatch, events, _STATUS_3_PER_WEEK, captured, activities=activities)
     pw._auto_push_balance("2026-09-10", [], "athlete1")
     assert captured.get("called") is None
 
 
 def test_within_budget_still_pushes(monkeypatch):
     captured: dict = {}
-    _wire(monkeypatch, [_balance_event("2026-09-06")], _STATUS_3_PER_WEEK, captured)
+    _wire(monkeypatch, [_balance_event("2026-09-06")], _STATUS_3_PER_WEEK, captured,
+          activities=[_balance_activity("2026-09-06")])
     pw._auto_push_balance("2026-09-10", [], "athlete1")
     assert captured.get("called") is True
 
@@ -125,3 +141,49 @@ def test_balance_is_placed_before_the_earliest_session(monkeypatch):
     )
     pw._auto_push_balance("2026-09-10", [], "athlete1")
     assert pushed["events"][0]["start_date_local"] == "2026-09-10T06:33:00"
+
+
+def test_planned_but_not_done_units_do_not_use_up_the_budget(monkeypatch):
+    """Three auto-pushed units (A, B, C) were never done, yet the
+    cadence read them as done and pushed nothing while planningConstraints
+    said "Balance overdue". Only executed units count."""
+    captured: dict = {}
+    events = [
+        _balance_event("2026-09-04"),
+        _balance_event("2026-09-06"),
+        _balance_event("2026-09-08"),
+    ]
+    _wire(monkeypatch, events, _STATUS_3_PER_WEEK, captured, activities=[])
+    pw._auto_push_balance("2026-09-10", [], "athlete1")
+    assert captured.get("called") is True
+
+
+def test_skipped_event_without_activity_does_not_block_the_minimum_gap(monkeypatch):
+    """"Nicht gemacht" leaves a planned event but no activity: it must not
+    trigger the minimum-gap skip either."""
+    captured: dict = {}
+    _wire(monkeypatch, [_balance_event("2026-09-09")], _STATUS_3_PER_WEEK, captured,
+          activities=[])
+    pw._auto_push_balance("2026-09-10", [], "athlete1")
+    assert captured.get("called") is True
+
+
+def test_executed_unit_still_enforces_the_minimum_gap(monkeypatch):
+    captured: dict = {}
+    _wire(monkeypatch, [_balance_event("2026-09-09")], _STATUS_3_PER_WEEK, captured,
+          activities=[_balance_activity("2026-09-09")])
+    pw._auto_push_balance("2026-09-10", [], "athlete1")
+    assert captured.get("called") is None
+
+
+def test_short_or_untagged_activities_do_not_count(monkeypatch):
+    """Same predicate as the overdue warning: tag `balance`, >= 8 minutes."""
+    captured: dict = {}
+    activities = [
+        _balance_activity("2026-09-04", minutes=5),
+        _balance_activity("2026-09-06", tags=("mobility",)),
+        _balance_activity("2026-09-08", minutes=7),
+    ]
+    _wire(monkeypatch, [], _STATUS_3_PER_WEEK, captured, activities=activities)
+    pw._auto_push_balance("2026-09-10", [], "athlete1")
+    assert captured.get("called") is True

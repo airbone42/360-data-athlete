@@ -36,11 +36,19 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
+from app.utils.activity_helpers import activity_date
+
 ROTATION_KEYS = ["A", "B", "C", "D"]
 
 # Framework default: one unit per training day, i.e. the behaviour that
 # existed before this module. An athlete who sets nothing keeps it.
 DEFAULT_SESSIONS_PER_WEEK = 7
+
+# An activity tagged `balance` counts as an executed unit from this duration
+# on. Single source for both consumers — the "Balance overdue" due-warning in
+# the planning context and the auto-push cadence below — so the two cannot
+# reach different verdicts about the same week.
+BALANCE_MIN_DURATION_MIN = 8
 
 _FREQ_RE = re.compile(
     r"balance_sessions_per_week[:\*\s=]*(\d+)",
@@ -79,6 +87,29 @@ def min_gap_days(sessions_per_week: int) -> int:
     return max(1, 7 // max(1, sessions_per_week))
 
 
+def executed_balance_dates(activities: list[dict]) -> list[date]:
+    """Dates of balance units that were actually done.
+
+    Reads *activities*, not planned events: an event nobody ticked off ("Nicht
+    gemacht") or never paired with a recording is a plan, not an execution.
+    The predicate is the one behind the "Balance overdue" due-warning (tag
+    `balance`, at least ``BALANCE_MIN_DURATION_MIN`` minutes), so cadence and
+    warning agree. One entry per activity; callers count units, not days.
+    """
+    dates: list[date] = []
+    for a in activities:
+        tags = [str(t).lower() for t in (a.get("tags") or [])]
+        if "balance" not in tags:
+            continue
+        if (a.get("moving_time") or 0) / 60 < BALANCE_MIN_DURATION_MIN:
+            continue
+        try:
+            dates.append(date.fromisoformat(activity_date(a)))
+        except ValueError:
+            continue
+    return dates
+
+
 def balance_due(
     target_date: date,
     balance_event_dates: list[date],
@@ -90,10 +121,12 @@ def balance_due(
     the call site, so a skipped push always says which of the two limits it
     hit.
 
-    Counting uses *planned events*, not completed activities. That is correct
-    for a scheduler — its job is not to double-book the calendar. Execution
-    gaps are a different question and are already covered by the `balance`
-    tag due-warnings in the planning context.
+    ``balance_event_dates`` must be the dates of units that were *done*
+    (``executed_balance_dates``), not of planned events. Counting plans lets
+    unexecuted pushes use up the weekly budget: three auto-pushed units that
+    were never done kept the scheduler quiet while the planning context
+    already flagged "Balance overdue". Same-day duplicates are
+    guarded separately, by an event-level check in the caller.
     """
     if sessions_per_week >= 7:
         return True, "daily cadence (framework default)"

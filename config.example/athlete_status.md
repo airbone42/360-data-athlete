@@ -89,9 +89,10 @@ Two behaviours follow automatically from a value below 7:
   the same keys. Below 7 the push steps on from the previous session's key
   instead, so all four stay in rotation.
 
-Counting uses planned events, not completed ones: the scheduler's job is not
-to double-book the calendar. Execution gaps are a separate question and are
-already covered by the `balance` due-warnings in the planning context.
+Counting uses *executed* units: activities tagged `balance` of at least 8
+minutes, the same source as the `balance` due-warning in the planning context.
+A planned unit that was skipped ("Nicht gemacht") or never done does not use up
+the week's budget, so the push and the warning cannot disagree.
 
 ## Treadmill dosing (machine-readable)
 

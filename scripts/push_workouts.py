@@ -528,6 +528,8 @@ def _auto_push_balance(
       target date (idempotent — re-pushes don't stack duplicates).
     - The athlete's configured weekly cadence is already met in the rolling
       7-day window, or the minimum gap since the last unit has not elapsed
+      (counted over *executed* units — activities tagged `balance`, the same
+      source as the "Balance overdue" warning — not over planned events)
       (`balance_sessions_per_week` in athlete_status.md; framework default
       is 7, i.e. daily, so an unconfigured athlete is unaffected).
 
@@ -562,6 +564,7 @@ def _auto_push_balance(
 
         from app.analytics.balance_schedule import (
             balance_due,
+            executed_balance_dates,
             next_rotation,
             parse_balance_frequency,
         )
@@ -569,10 +572,12 @@ def _auto_push_balance(
 
         target = _date.fromisoformat(target_date)
         client = CachedIntervalsClient(athlete_id)
-        # One fetch covers both purposes: the same-day idempotency check and
-        # the rolling-window count. Widening the range costs nothing extra.
+        # One events fetch covers the same-day idempotency check and the
+        # rotation stepping; the cadence itself counts *executed* units, read
+        # from the activities (same source as the "Balance overdue" warning).
         window_start = (target - _timedelta(days=6)).isoformat()
         window = asyncio.run(client.get_events(window_start, target_date))
+        activities = asyncio.run(client.get_activities(window_start, target_date))
 
         today_events = [e for e in window if (e.get("start_date_local") or "").startswith(target_date)]
         if any("balance" in (e.get("tags") or []) for e in today_events):
@@ -580,13 +585,11 @@ def _auto_push_balance(
             return
 
         balance_events = [e for e in window if "balance" in (e.get("tags") or [])]
-        balance_dates: list[_date] = []
-        for e in balance_events:
-            stamp = (e.get("start_date_local") or "")[:10]
-            try:
-                balance_dates.append(_date.fromisoformat(stamp))
-            except ValueError:
-                continue
+        # Planned units that were never done ("Nicht gemacht", no paired
+        # activity) must not use up the weekly budget: three
+        # unexecuted pushes kept the cadence closed while planningConstraints
+        # reported "Balance overdue".
+        balance_dates = executed_balance_dates(activities)
 
         sessions_per_week = parse_balance_frequency(_read_config("athlete_status.md"))
         due, reason = balance_due(target, balance_dates, sessions_per_week)

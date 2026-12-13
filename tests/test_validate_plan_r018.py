@@ -117,3 +117,32 @@ def test_r018_silent_on_endurance():
 def test_r018_silent_on_rest_day():
     w = {"type": "Workout", "name": "Rest", "duration_min": 0, "description": ""}
     assert check_duration_plausibility([w], _ctx()) == []
+
+
+# Balance rotation D: timed ranges and metres were read as reps,
+# which doubled the estimate to ~24 min against a declared 12.
+BALANCE_D_DESC = (
+    "AKTIVIERUNG (5 min)\n"
+    "Zehen-/Fersengang: 2×20m vorwärts | Fuß-Aktivierung\n"
+    "Becken-Kreise im Stand: 10×/Richtung, klein und langsam\n"
+    "BALANCE-HAUPTTEIL\n"
+    "Slackline gehen (outdoor): 3–5×20–40s gehen, nicht stehen, volle Pause\n"
+    "Vestibulär Einbeinstand — Kopfnicken: 3×20s/Seite | Blick auf fixem Punkt\n"
+    "Trittstein-Pfad vorwärts zügig (auf Zeit): 3–5×20–40 s, volle Pause\n"
+)
+
+
+def test_timed_range_uses_lower_bound_as_seconds():
+    sec, n = _estimate_session_seconds("Slackline: 3–5×20–40s gehen")
+    assert (sec, n) == (3 * 20 + 3 * 25, 1)
+
+
+def test_distance_in_metres_is_not_counted_as_reps():
+    sec, _ = _estimate_session_seconds("Zehengang: 2×20m vorwärts")
+    assert sec == 2 * 20 + 2 * 25
+
+
+def test_balance_rotation_d_declared_12_min_is_plausible():
+    w = {"type": "Workout", "name": "Balance", "tags": ["balance"],
+         "duration_min": 12, "description": BALANCE_D_DESC}
+    assert check_duration_plausibility([w], _ctx()) == []

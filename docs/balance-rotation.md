@@ -17,7 +17,10 @@ rotation on from the previous session rather than picking by date — at a
 two-day gap the date arithmetic keeps drawing the same keys. Set a lower
 value when the balance work is a real prevention block: the programmes that
 reduced lateral ankle sprains ran 2–3 progressive, perturbation-based
-sessions per week, not a short daily drill.
+sessions per week, not a short daily drill. The budget and the gap count
+*executed* units — activities tagged `balance` of at least 8 minutes, the
+source of the planning context's "Balance overdue" warning — never planned
+events, so a unit that was pushed but not done does not hold the week closed.
 
 **Placement.** The unit is scheduled before the day's earliest existing
 session. Balance work belongs on fresh legs — the perturbation effect comes

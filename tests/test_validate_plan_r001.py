@@ -46,3 +46,23 @@ def test_r001_hypertrophy_lift_high_reps_still_flagged():
 
 def test_r001_within_ceiling_silent():
     assert check_reps_ceiling([_workout("Internal Rotation Band: 3x15")], _ctx()) == []
+
+
+def test_r001_timed_range_is_not_read_as_reps():
+    """"3–5×20–40 s" is a timed set, not 20 reps (balance rotation D)."""
+    assert check_reps_ceiling(
+        [_workout("Slackline gehen: 3–5×20–40s gehen, nicht stehen")], _ctx()
+    ) == []
+    assert check_reps_ceiling(
+        [_workout("Trittstein-Pfad vorwärts: 3–5×20–40 s, volle Pause")], _ctx()
+    ) == []
+
+
+def test_r001_long_timed_hold_is_not_cut_back_to_a_shorter_number():
+    """"3×160s" must not backtrack to reps=16 (the unit sits after the 0)."""
+    assert check_reps_ceiling([_workout("Wall Sit: 3×160s")], _ctx()) == []
+
+
+def test_r001_rep_range_without_unit_still_checked():
+    findings = check_reps_ceiling([_workout("Bizeps-Curl: 3x20–25 8kg")], _ctx())
+    assert len(findings) == 1

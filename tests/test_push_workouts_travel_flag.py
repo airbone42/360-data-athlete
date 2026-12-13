@@ -48,6 +48,9 @@ class _StubClient:
     async def get_events(self, start, end):
         return []
 
+    async def get_activities(self, start, end):
+        return []
+
 
 async def _fake_push(athlete_id, events, dry_run, date_str, incremental=False):
     return [{"uid": "fake"}]

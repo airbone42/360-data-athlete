@@ -259,7 +259,13 @@ PLYO_PATTERNS = [
 _QUANT_LINE = re.compile(r"\d+\s*[x×]\s*\d+|\d+\s*(?:s|sec|sek|min|m\b)", flags=re.IGNORECASE)
 
 # Extract reps from an exercise line: "3×17" or "3x17" → (sets=3, reps=17)
-_SETS_REPS = re.compile(r"\b(\d+)\s*[x×]\s*(\d+)(?!\s*(?:s|sec|sek|min|m\b|kg))")
+# The unit lookahead sits behind `(?!\d)` and an optional range tail, so a
+# timed range ("3–5×20–40 s") or a long number ("3×160s") is not cut back to a
+# shorter number that happens to lack the unit.
+_SETS_REPS = re.compile(
+    r"\b(\d+)\s*[x×]\s*(\d+)(?!\d)"
+    r"(?!(?:\s*[–-]\s*\d+)?\s*(?:s|sec|sek|min|m\b|kg))"
+)
 
 
 def _exercise_lines(description: str) -> list[str]:
@@ -1470,12 +1476,20 @@ def _estimate_session_seconds(description: str) -> tuple[int, int] | None:
     for raw in description.split("\n"):
         line = raw.strip()
         # sets × N, capturing whether N is a timed hold ("35s") vs reps
-        m = re.search(r"(\d+)\s*[xX×]\s*(\d+)\s*(s)?", line)
+        # Ranges ("3–5×20–40s") take their lower bound — the estimate only
+        # has to catch gross underestimates. A trailing unit says what N is:
+        # `s` = timed hold, `m` = distance walked (about a second per metre
+        # at drill pace), no unit = reps.
+        m = re.search(
+            r"(\d+)(?:\s*[–-]\s*\d+)?\s*[xX×]\s*(\d+)(?:\s*[–-]\s*\d+)?"
+            r"\s*(?:(s|sec|sek)\b|(m)\b)?",
+            line,
+        )
         if not m:
             continue
         sets = int(m.group(1))
         n = int(m.group(2))
-        timed = m.group(3) == "s"
+        timed = m.group(3) is not None or m.group(4) is not None
         if sets < 1 or sets > 20:
             continue
         per_side = bool(re.search(
@@ -3423,6 +3437,12 @@ def check_cross_training_decision(workouts: list[dict], ctx: Context) -> list[Fi
     if not workouts:
         return []
     if any((w.get("type") or "") in _R032_ENDURANCE_TYPES for w in workouts):
+        return []
+    # A push made only of balance units is the daily supplement (auto-balance,
+    # or the manual `get_balance_rotation.py | push_workouts.py` pipe), not
+    # the day's plan: the cross-training decision belongs to the main push,
+    # which this validator run cannot see.
+    if all("balance" in (w.get("tags") or []) for w in workouts):
         return []
     classes = []
     for w in workouts:

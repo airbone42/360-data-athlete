@@ -63,3 +63,16 @@ def test_unknown_class_warns():
     out = check_cross_training_decision([_hall("[cross-training: day-load]")], _ctx())
     assert len(out) == 1
     assert "day-load" in out[0].message
+
+
+def test_balance_only_push_is_not_the_days_plan():
+    """The daily balance supplement is pushed separately; the cross-training
+    decision sits in the main push."""
+    bal = {"type": "Workout", "name": "Balance", "tags": ["balance"]}
+    assert check_cross_training_decision([bal], _ctx()) == []
+
+
+def test_balance_next_to_another_session_still_needs_the_marker():
+    bal = {"type": "Workout", "name": "Balance", "tags": ["balance"]}
+    out = check_cross_training_decision([_hall(), bal], _ctx())
+    assert len(out) == 1 and out[0].rule_id == "R032"

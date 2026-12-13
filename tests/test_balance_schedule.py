@@ -15,8 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app.analytics.balance_schedule import (  # noqa: E402
+    BALANCE_MIN_DURATION_MIN,
     DEFAULT_SESSIONS_PER_WEEK,
     balance_due,
+    executed_balance_dates,
     min_gap_days,
     next_rotation,
     parse_balance_frequency,
@@ -139,3 +141,43 @@ def test_stepping_covers_all_four_at_a_reduced_cadence():
         key = next_rotation(key, TODAY)
         seen.add(key)
     assert seen == {"A", "B", "C", "D"}
+
+
+# ─── Executed units: same verdict as the "Balance overdue" warning ───────
+
+def _act(d: date, minutes: int = 12, tags=("balance",)) -> dict:
+    return {
+        "start_date_local": f"{d.isoformat()}T06:00:00",
+        "tags": list(tags),
+        "moving_time": minutes * 60,
+    }
+
+
+def test_executed_dates_filter_on_tag_and_duration():
+    acts = [
+        _act(TODAY - timedelta(days=1)),
+        _act(TODAY - timedelta(days=2), minutes=BALANCE_MIN_DURATION_MIN - 1),
+        _act(TODAY - timedelta(days=3), tags=("mobility",)),
+        _act(TODAY - timedelta(days=4), tags=("Balance", "core")),
+    ]
+    assert sorted(executed_balance_dates(acts)) == sorted(_days_ago(1, 4))
+
+
+def test_executed_dates_skip_activities_without_a_date():
+    assert executed_balance_dates([{"tags": ["balance"], "moving_time": 900}]) == []
+
+
+def test_cadence_and_overdue_warning_agree():
+    """Cadence (executed_balance_dates) and the planning-context warning read
+    the same activities: when the warning says "overdue", the cadence has no
+    executed unit in the window to count."""
+    from app.graphs.sub_athlete_context.context_builder import _compute_complementary_due
+
+    acts = [_act(TODAY - timedelta(days=8))]  # last done 8 days ago, red at 8
+    warning = _compute_complementary_due(acts, TODAY) or ""
+    assert "Balance overdue" in warning
+    window_start = TODAY - timedelta(days=6)
+    assert [d for d in executed_balance_dates(acts) if d >= window_start] == []
+    fresh = [_act(TODAY - timedelta(days=2))]
+    assert "Balance overdue" not in (_compute_complementary_due(fresh, TODAY) or "")
+    assert executed_balance_dates(fresh) == [TODAY - timedelta(days=2)]

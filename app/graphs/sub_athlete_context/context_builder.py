@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 from pydantic import ValidationError
 
+from app.analytics.balance_schedule import BALANCE_MIN_DURATION_MIN
 from app.analytics.recovery import (
     MUSCLE_OVERLAP_RULES,
     NINJA_PILLAR_KEYWORDS,
@@ -1258,7 +1259,7 @@ _RECOVERY_RULES = RECOVERY_RULES
 _COMPLEMENTARY_DUE: list[tuple[list[str], int, int, str, int]] = [
     (["legs"],     5, 7,  "Legs",     20),
     (["plyo"],     3, 5,  "Plyo",     15),
-    (["balance"],  5, 8,  "Balance",   8),
+    (["balance"],  5, 8,  "Balance",   BALANCE_MIN_DURATION_MIN),
     (["mobility"], 3, 5,  "Mobility",  8),
     (["core"],     4, 6,  "Core",     10),
     (["ninja"],    2, 3,  "Ninja",    15),
