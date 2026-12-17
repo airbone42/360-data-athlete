@@ -121,3 +121,68 @@ def test_r014_silent_when_no_easy_run():
     quality = {"type": "Run", "name": "Threshold", "workout_type": "INTERVALS",
                "duration_min": 20}
     assert check_easy_run_conservatism([quality], _ctx(ctl=28.9)) == []
+
+
+# ── Recovery-week block / taper window / German triggers ─────────────────────
+
+BLOCK_DE = (
+    "## Erholungswoche-Status\n"
+    "- **aktiv:** ja\n"
+    "- **start:** 2025-06-14\n"
+    "- **ende_geplant:** 2025-06-20\n"
+    "- **begründung:** Kalender-Deload\n"
+)
+
+
+def _ctx_status(status: str, **kw) -> Context:
+    ctx = _ctx(ctl=28.9)
+    ctx.athlete_status = status
+    for k, v in kw.items():
+        setattr(ctx, k, v)
+    return ctx
+
+
+def test_r014_exempt_when_recovery_week_block_active():
+    # No keyword in the workout: the active block alone exempts the run.
+    findings = check_easy_run_conservatism([_easy_run(37)], _ctx_status(BLOCK_DE))
+    assert findings == []
+
+
+def test_r014_exempt_with_english_block():
+    status = (
+        "## Recovery week status\n"
+        "- **active:** yes\n- **start:** 2025-06-14\n- **planned end:** 2025-06-20\n"
+    )
+    assert check_easy_run_conservatism([_easy_run(37)], _ctx_status(status)) == []
+
+
+def test_r014_not_exempt_when_block_inactive_expired_or_not_started():
+    inactive = BLOCK_DE.replace("ja", "nein")
+    expired = BLOCK_DE.replace("2025-06-20", "2025-06-16")
+    future = BLOCK_DE.replace("2025-06-14", "2025-06-18").replace("2025-06-20", "2025-06-24")
+    for status in (inactive, expired, future, ""):
+        findings = check_easy_run_conservatism([_easy_run(37)], _ctx_status(status))
+        assert len(findings) == 1 and findings[0].severity == "ERROR", status
+
+
+def test_r014_exempt_during_active_taper_window():
+    ctx = _ctx_status("Taper aktiv bis Race Day.")
+    assert check_easy_run_conservatism([_easy_run(37)], ctx) == []
+
+
+def test_r014_exempt_on_german_triggers_in_text():
+    for field, text in (
+        ("description", "Erholungswoche: Umfang reduziert."),
+        ("coaching_notes", "Entlastungswoche nach Lastregel."),
+        ("focus", "Erholungswoche — locker."),
+        ("description", "Taper-Phase vor dem Wettkampf."),
+    ):
+        w = _easy_run(37, **{field: text})
+        assert check_easy_run_conservatism([w], _ctx(ctl=28.9)) == [], (field, text)
+
+
+def test_r014_block_exempts_median_fallback_too():
+    acts = [{"type": "Run", "duration_min": 60, "training_load": 40}] * 3
+    ctx = _ctx(ctl=None, activities=acts)
+    ctx.athlete_status = BLOCK_DE
+    assert check_easy_run_conservatism([_easy_run(35)], ctx) == []

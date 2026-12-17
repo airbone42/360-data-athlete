@@ -45,6 +45,7 @@ from app.utils.load_progression import (
     session_spike,
     step_duration_seconds as _step_duration_seconds,
 )
+from app.utils.date_parse import parse_config_date
 from app.utils.recovery_week import parse_recovery_week
 
 
@@ -1871,6 +1872,42 @@ def _easy_run_phase_floor(ctx: Context) -> int | None:
     return chosen[2] if chosen else None
 
 
+# Active taper window as written in athlete_status / training_paradigms
+# (shared by R014 and R017 so both read the same marker).
+_TAPER_ACTIVE_RE = re.compile(
+    r"\btaper\s+(?:active|aktiv|window\s*(?:open|aktiv))\b|"
+    r"\brace[-\s]?week\s+(?:active|aktiv)\b",
+    re.IGNORECASE,
+)
+
+
+def _recovery_week_active_on(ctx: Context) -> bool:
+    """True when the recovery-week block in athlete_status.md covers
+    ``ctx.target_date`` (``aktiv: ja``, start <= date <= planned end).
+
+    The block is the athlete-confirmed state that ``planningConstraints``
+    shows as RECOVERY WEEK ACTIVE; reading it here keeps R014 from
+    disagreeing with the context the coach planned against. A start date
+    after the target date keeps a future-dated block from exempting today.
+    """
+    try:
+        day = date.fromisoformat(ctx.target_date)
+    except (TypeError, ValueError):
+        return False
+    state = parse_recovery_week(ctx.athlete_status or "")
+    if not recovery_block_active(state, day):
+        return False
+    start = parse_config_date(state.get("start"))
+    return start is None or start <= day
+
+
+def _taper_window_active(ctx: Context) -> bool:
+    return bool(
+        _TAPER_ACTIVE_RE.search(ctx.athlete_status or "")
+        or _TAPER_ACTIVE_RE.search(ctx.training_paradigms or "")
+    )
+
+
 def check_easy_run_conservatism(workouts: list[dict], ctx: Context) -> list[Finding]:
     """R014 — Easy/Z2-Run Conservatism Guard.
 
@@ -1903,7 +1940,8 @@ def check_easy_run_conservatism(workouts: list[dict], ctx: Context) -> list[Find
         return findings
 
     RECOVERY_REASON_RE = re.compile(
-        r"\b(recovery\s*week|deload|taper|active\s*injury|symptom|"
+        r"\b(recovery\s*week|deload|taper\w*|active\s*injury|symptom|"
+        r"erholungs\s*woche\w*|entlastung\w*|"
         r"acute\s*fatigue|abandoned|🔴|red\s*flag|reha\s*phase|"
         r"phase\s*[123]\s*aufbau|achilles[-\s]*schutz|"
         r"hrv.*🔴|intensityreadiness.*🔴|"
@@ -1911,16 +1949,25 @@ def check_easy_run_conservatism(workouts: list[dict], ctx: Context) -> list[Find
         re.IGNORECASE,
     )
 
+    recovery_active = _recovery_week_active_on(ctx)
+    taper_active = _taper_window_active(ctx)
+
     def _is_exempt(w: dict) -> bool:
         """Indoor / brick / recovery runs have their own duration roles
         (competition_plan.md) and are exempt from the easy-run floor."""
         if w.get("indoor"):
             return True
         name = (w.get("name") or "").lower()
-        notes = (w.get("description") or "") + " " + (w.get("coaching_notes") or "")
+        notes = " ".join(
+            str(w.get(k) or "") for k in ("focus", "description", "coaching_notes")
+        )
         if "brick" in name or "brick" in notes.lower():
             return True
-        return bool(RECOVERY_REASON_RE.search(notes))
+        if RECOVERY_REASON_RE.search(notes):
+            return True
+        # Structural trigger: an active recovery-week block or taper window
+        # in the context exempts the run, with or without a keyword.
+        return recovery_active or taper_active
 
     # ── Primary anchor: per-phase band floor (ERROR) ──
     phase_floor = _easy_run_phase_floor(ctx)
@@ -2063,12 +2110,7 @@ def check_weekly_hardreize_cap(workouts: list[dict], ctx: Context) -> list[Findi
 
     # Taper-window override: if athlete_status / training_paradigms / coaching
     # notes acknowledge an active taper, the cap is waived for race-spec work.
-    taper_re = re.compile(
-        r"\btaper\s+(?:active|aktiv|window\s*(?:open|aktiv))\b|"
-        r"\brace[-\s]?week\s+(?:active|aktiv)\b",
-        re.IGNORECASE,
-    )
-    if taper_re.search(ctx.athlete_status or "") or taper_re.search(ctx.training_paradigms or ""):
+    if _taper_window_active(ctx):
         return findings
 
     HARD_SIG_RE = HARD_SIGNATURE_RE  # shared with the quality-run definition (R034)
@@ -2088,7 +2130,7 @@ def check_weekly_hardreize_cap(workouts: list[dict], ctx: Context) -> list[Findi
         coaching_notes = (w.get("coaching_notes") or "")
 
         # Per-workout taper acknowledgment (head coach documents the override)
-        if taper_re.search(coaching_notes):
+        if _TAPER_ACTIVE_RE.search(coaching_notes):
             continue
 
         is_intervals = "intervals" in tags
