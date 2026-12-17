@@ -201,3 +201,20 @@ def test_run_validation_reports_r042_as_warning_only(tmp_path, monkeypatch):
     findings = run_validation([_core()], _ctx(entries, events=[], appointments=[appt]), only_rule="R042")
     assert [f.rule_id for f in findings] == ["R042"]
     assert all(f.severity != "ERROR" for f in findings)
+
+
+def test_hall_event_in_push_array_with_id_still_covers(tmp_path, monkeypatch):
+    """The hall event is kept in the push array (with its id) so push_workouts
+    does not delete it; it must still count as the external session."""
+    entries = _entries(tmp_path, monkeypatch)
+    hall_ev = {"name": "Gym hall", "tags": ["hall"], "description": ""}
+    hall_w = {"id": 166228425, "type": "WeightTraining", "name": "Gym hall", "tags": ["hall"]}
+    f = check_external_coverage([hall_w, _core()], _ctx(entries, events=[hall_ev], appointments=[]))
+    assert [x.workout for x in f] == ["Core block D"]
+
+
+def test_same_name_without_id_is_still_a_repush(tmp_path, monkeypatch):
+    entries = _entries(tmp_path, monkeypatch)
+    ev = {"name": "Core block D", "tags": ["hall"], "description": ""}
+    f = check_external_coverage([_core()], _ctx(entries, events=[ev], appointments=[]))
+    assert f == []

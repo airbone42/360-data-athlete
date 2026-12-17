@@ -3995,9 +3995,11 @@ def check_external_coverage(workouts: list[dict], ctx: Context) -> list[Finding]
 
     External sessions on ``target_date``: (1) calendar WORKOUT events not
     produced by this plan — events whose name equals a planned workout's
-    name (re-push) and events carrying a ``[coach-`` push marker are
+    name without ``id`` (re-push) and events carrying a ``[coach-`` push marker are
     skipped; (2) agenda-feed appointments (``upcomingAppointments``), matched
     by title, their ``categories`` (lower-cased) count as tags. A planned
+    workout that carries an ``id`` is already in the calendar and does not
+    count as a re-push: its same-named event stays an external session. A planned
     workout is a hit when one of its tags is in ``covers``, unless it matches
     the entry itself (the coach's own blocker for that external session).
     WARNING, never blocking.
@@ -4005,7 +4007,13 @@ def check_external_coverage(workouts: list[dict], ctx: Context) -> list[Finding]
     entries = ctx.external_coverage or []
     if not entries:
         return []
-    planned_names = {(w.get("name") or "").strip().casefold() for w in workouts}
+    # Only coach-created workouts (no ``id``) identify a re-push of the same
+    # event. A planned workout carrying an ``id`` already lives in the
+    # calendar (e.g. a hall event from sync_hall_events.py, kept in the push
+    # array so push_workouts does not delete it) and is the external session.
+    planned_names = {
+        (w.get("name") or "").strip().casefold() for w in workouts if not w.get("id")
+    }
     planned_names.discard("")
     sessions: list[tuple[str, list[str], str]] = []
     for e in ctx.day_calendar_events or []:
