@@ -164,10 +164,16 @@ surface on the outdoor case). Skip silently when the name already fits.
 python3 "${CLAUDE_PLUGIN_ROOT:-.}"/scripts/sync_description_drift.py --activity-id {ID}
 ```
 
-Compares the activity description (athlete may have edited it on the
-event before training or on the activity after training) against the
-`**Aktueller Stand:**` lines in `config/exercise_progressions.md`. When
-load, sets, reps, or hold-duration of a known exercise has changed and
+Compares the activity description against the text the coach pushed
+(recorded by `push_workouts.py` in `data/pushed_plans.json`, else the
+paired event's text): only a difference from the plan is an athlete edit
+(on the event before training or on the activity after). A planned dose
+that merely differs from the anchor (recovery-week 2×8 against 3×8) is
+the plan and never rewrites it; reduced doses (planned below the anchor,
+recovery week active, deload/return-to-training marker) never lower an
+anchor, raises still sync. Sessions without a paired event are compared
+against the `**Aktueller Stand:**` lines in `config/exercise_progressions.md`.
+When load, sets, reps, or hold-duration of a known exercise has changed and
 falls outside the documented range, the line is rewritten in place with
 a `(DD.MM.YYYY, iNNNNNN, Athlet-Edit)` stamp. Form notes, progression
 vector, and pflicht-setup blocks remain untouched. Endurance sessions

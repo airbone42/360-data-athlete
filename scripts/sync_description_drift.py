@@ -12,6 +12,13 @@ existing `app.analytics.exercise_parser`, looks up the matching section in
 for the affected exercise — leaving form notes, progression vector, and pflicht-
 setup blocks untouched.
 
+What counts as an athlete edit: only a description that differs from the text
+the coach pushed (``app.utils.pushed_plans``, else the paired event's current
+text). A planned dose that merely differs from the anchor — a recovery-week
+dose of 2x8 against an anchor of 3x8 — is the plan, not an edit. Reduced doses
+(plan below the anchor, recovery week active, deload/return-to-training marker
+in name or description) never lower the anchor; raises still sync.
+
 Out of scope (per architectural decision):
   - `config/exercise_log.md` form/technique findings
   - Endurance sessions (Run/Ride)
@@ -42,13 +49,21 @@ from app.analytics.exercise_parser import (  # noqa: E402
     parse_description,
     parse_line,
 )
+from app.utils import pushed_plans  # noqa: E402
 from app.utils.paths import CONFIG_DIR, resolve_config  # noqa: E402
+from app.utils.recovery_week import parse_recovery_week  # noqa: E402
 
 PROGRESSIONS_PATH = CONFIG_DIR / "exercise_progressions.md"
 STRENGTH_ACTIVITY_TYPES = {"WeightTraining", "Workout"}
 
 WEIGHT_EPS = 0.05  # kg
 DURATION_EPS = 0.5  # seconds
+
+# Name/description markers of a deliberately reduced session.
+_REDUCED_MARKER_RE = re.compile(
+    r"deload|erholungs?woche|recovery[ -]week|wiedereinstieg|re-?entry|return[ -]to[ -](?:training|sport|run)",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -248,10 +263,43 @@ def _stamp_date(line: str, date_de: str, activity_id: str) -> str:
     return line.rstrip() + f" {stamp}"
 
 
+def _lowers(old: float | int | None, new: float | int | None, eps: float) -> bool:
+    return old is not None and new is not None and new < old - eps
+
+
+def _dose_lowered(old: ParsedExercise, new: ParsedExercise) -> bool:
+    """True when `new` carries a lower dose than `old` in any load dimension."""
+    return (
+        _lowers(old.sets, new.sets, 0)
+        or _lowers(old.reps, new.reps, 0.5)
+        or _lowers(old.weight_kg, new.weight_kg, WEIGHT_EPS)
+        or _lowers(old.duration_s, new.duration_s, DURATION_EPS)
+        or _lowers(old.hold_s, new.hold_s, 0.5 - 1e-9)
+    )
+
+
+def _same_dose(a: ParsedExercise, b: ParsedExercise) -> bool:
+    """True when two parsed lines prescribe the same dose (parser noise tolerated)."""
+
+    def eq(x, y, eps):
+        return (x is None and y is None) or (
+            x is not None and y is not None and abs(x - y) <= eps
+        )
+
+    return (
+        eq(a.sets, b.sets, 0)
+        and eq(a.reps, b.reps, 0.5)
+        and eq(a.weight_kg, b.weight_kg, WEIGHT_EPS)
+        and eq(a.duration_s, b.duration_s, DURATION_EPS)
+        and eq(a.hold_s, b.hold_s, 0.5 - 1e-9)
+    )
+
+
 def _compute_drift(
     old: ParsedExercise | None,
     new: ParsedExercise,
     stand_line: str,
+    forbid_reduction: bool = False,
 ) -> tuple[list[str], dict[str, bool]]:
     """Return (human-readable change list, fields-to-rewrite flags).
 
@@ -330,7 +378,41 @@ def _compute_drift(
                 )
                 flags["hold"] = True
 
+    if forbid_reduction and old is not None:
+        changes, flags = _drop_reductions(old, new, changes, flags)
     return changes, flags
+
+
+def _drop_reductions(
+    old: ParsedExercise,
+    new: ParsedExercise,
+    changes: list[str],
+    flags: dict[str, bool],
+) -> tuple[list[str], dict[str, bool]]:
+    """Keep only the drift parts that raise the dose; a reduced session never lowers the anchor."""
+    keep: list[str] = []
+    out = dict(flags)
+    if flags["weight"] and _lowers(old.weight_kg, new.weight_kg, WEIGHT_EPS):
+        out["weight"] = False
+    if flags["hold"] and _lowers(old.hold_s, new.hold_s, 0.5 - 1e-9):
+        out["hold"] = False
+    if flags["sets_reps_duration"] and (
+        _lowers(old.sets, new.sets, 0)
+        or _lowers(old.reps, new.reps, 0.5)
+        or _lowers(old.duration_s, new.duration_s, DURATION_EPS)
+    ):
+        # sets/reps/duration are rewritten as one token ("3×8"): a partial raise
+        # next to a reduction cannot be written without lowering the anchor.
+        out["sets_reps_duration"] = False
+    for c in changes:
+        if (
+            (c.startswith("Last:") and not out["weight"])
+            or (c.startswith("Hold:") and not out["hold"])
+            or (c.startswith(("Wdh:", "Dauer:", "Sätze:")) and not out["sets_reps_duration"])
+        ):
+            continue
+        keep.append(c)
+    return keep, out
 
 
 def _aggregate_per_exercise(
@@ -362,8 +444,18 @@ def compute_drifts(
     mapping: dict,
     activity_id: str,
     activity_date: str,
+    plan_description: str | None = None,
+    reduced_context: bool = False,
 ) -> tuple[list[Drift], list[str], list[str]]:
     """Compute drifts, return (drifts, skipped_with_no_mapping, skipped_other).
+
+    `plan_description` is the text the coach pushed. Given, an exercise whose
+    dose equals the plan's is not an athlete edit and is skipped (a planned
+    recovery-week dose must not rewrite the anchor), and an exercise whose
+    planned dose is below the anchor never lowers it. `reduced_context` (recovery
+    week active, deload marker) additionally forbids lowering for every
+    exercise. Without `plan_description` the description is compared against
+    the anchor alone (ad-hoc session, no plan).
 
     `activity_date` is ISO (YYYY-MM-DD); used to stamp the new line in
     German DD.MM.YYYY format to stay consistent with existing entries.
@@ -379,6 +471,10 @@ def compute_drifts(
 
     parsed_exercises, _unmapped_raw = parse_description(description)
     aggregated = _aggregate_per_exercise(parsed_exercises, mapping)
+    plan_by_key: dict[str, ParsedExercise] | None = None
+    if plan_description is not None:
+        plan_parsed, _ = parse_description(plan_description)
+        plan_by_key = _aggregate_per_exercise(plan_parsed, mapping)
 
     # Names without an alias entry (parsed but not in exercise_aliases.json)
     unmapped_names: list[str] = []
@@ -415,7 +511,17 @@ def compute_drifts(
             # Couldn't parse the existing line — skip rather than guess
             continue
 
-        changes, flags = _compute_drift(old_pe, new_pe, old_line)
+        forbid_reduction = reduced_context
+        if plan_by_key is not None:
+            plan_pe = plan_by_key.get(key)
+            if plan_pe is not None:
+                if _same_dose(plan_pe, new_pe):
+                    continue  # description == pushed plan: not an athlete edit
+                if _dose_lowered(old_pe, plan_pe):
+                    forbid_reduction = True  # planned dose is a reduction
+        changes, flags = _compute_drift(
+            old_pe, new_pe, old_line, forbid_reduction=forbid_reduction
+        )
         if not changes:
             continue
 
@@ -467,6 +573,23 @@ def _load_mapping() -> dict:
     return data
 
 
+def _recovery_week_active() -> bool:
+    try:
+        text = resolve_config("athlete_status.md").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    value = (parse_recovery_week(text).get("aktiv") or parse_recovery_week(text).get("active") or "")
+    return value.strip().lower().startswith(("ja", "yes", "true", "aktiv", "active"))
+
+
+def _reduced_context(activity: dict, *descriptions: str) -> bool:
+    """Recovery week active, or a deload/return-to-training marker on the session."""
+    if _recovery_week_active():
+        return True
+    texts = [activity.get("name") or "", *descriptions]
+    return any(_REDUCED_MARKER_RE.search(t) for t in texts)
+
+
 # ── orchestration ────────────────────────────────────────────────────────────
 
 
@@ -484,15 +607,31 @@ async def _sync(activity_id: str, dry_run: bool) -> int:
         return 0
 
     description = activity.get("description") or ""
-    # Fallback: if activity description is empty, try the paired event
+    event_description = ""
+    event_fetch_failed = False
+    paired_event_id = activity.get("paired_event_id")
+    if paired_event_id:
+        try:
+            ev = await client.get_event(str(paired_event_id))
+            event_description = ev.get("description") or ""
+        except Exception:
+            event_fetch_failed = True
+    # Fallback: if activity description is empty, use the paired event's
     if not description.strip():
-        paired_event_id = activity.get("paired_event_id")
-        if paired_event_id:
-            try:
-                ev = await client.get_event(str(paired_event_id))
-                description = ev.get("description") or ""
-            except Exception:
-                pass
+        description = event_description
+
+    # Baseline = the text the coach pushed (recorded at push time, so an edit
+    # made on the event before training still counts); without a record the
+    # paired event's current text. No pairing = ad-hoc session, no plan.
+    plan_description: str | None = pushed_plans.lookup(paired_event_id)
+    if plan_description is None and paired_event_id:
+        if event_fetch_failed:
+            # No baseline: comparing against the anchor alone would read the
+            # planned dose as an edit. Skip rather than risk lowering an anchor.
+            print(f"[sync] {norm_id} — paired event {paired_event_id} unreadable, no plan baseline; skipped")
+            return 0
+        plan_description = event_description
+    reduced_context = _reduced_context(activity, description, event_description)
 
     if not description.strip():
         print(f"[sync] no description on {norm_id} — nothing to compare")
@@ -512,6 +651,8 @@ async def _sync(activity_id: str, dry_run: bool) -> int:
         mapping=mapping,
         activity_id=norm_id,
         activity_date=activity_date,
+        plan_description=plan_description,
+        reduced_context=reduced_context,
     )
 
     if not drifts and not unmapped_names and not skipped_no_section:

@@ -527,6 +527,9 @@ sets/reps/duration/weight **and hold-time / TUT** values from activity
 descriptions back into `config/exercise_progressions.md`, so a 2s→3s
 hold progression doesn't sit silently in the activity stream while the
 spec still says 2s.
+Only a difference from the pushed plan text counts as an edit (a planned
+recovery-week dose never rewrites the anchor), and reduced doses never lower
+an anchor.
 
 ### `/aicoach-framework:pull` — Fetch git remote
 

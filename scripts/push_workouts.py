@@ -26,6 +26,7 @@ from pydantic import ValidationError
 
 from app.api.intervals_cache import CachedIntervalsClient
 from app.config import settings
+from app.utils import pushed_plans
 from app.utils.event_backup import backup_events_before_delete
 from app.graphs.main_daily_planner.workout_parser import prepare_workout_events
 from app.schemas.planner import PlannerOutput
@@ -162,6 +163,8 @@ async def _push(
     await _dedup_existing_events(athlete_id, date_str, events, incremental=incremental)
     client = CachedIntervalsClient(athlete_id)
     created = await client.post_events_bulk(events)
+    # sync_description_drift compares athlete descriptions against this text.
+    pushed_plans.record(events, created, date_str)
     return created
 
 

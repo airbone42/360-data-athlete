@@ -336,3 +336,97 @@ def test_apply_drifts_preserves_form_notes(mapping):
     new_text = sdd._apply_drifts(PROGRESSIONS_FIXTURE, drifts)
     # The Hinweis line directly below the Farmer's Hold stand-line must survive verbatim.
     assert "Asymmetrische Last — Warm-up Pflicht ab 27.5 kg" in new_text
+
+
+# ── plan vs. athlete edit (t-2547) ──────────────────────────────────────────
+
+OHP_FIXTURE = """\
+### KB Overhead Press (Schulter-Push)
+- **Aktueller Stand:** 3×8/Seite @ 8 kg KB — bestätigt 12.09.2026 (RPE 6–7).
+"""
+OHP_PLAN = "KB Overhead Press: 2x8/Seite @ 8 kg KB | RPE 6\n"
+
+
+def _ohp(mapping, description, plan, reduced=False, fx=OHP_FIXTURE):
+    return sdd.compute_drifts(
+        description=description,
+        progressions_text=fx,
+        mapping=mapping,
+        activity_id="i222912799",
+        activity_date="2026-12-15",
+        plan_description=plan,
+        reduced_context=reduced,
+    )[0]
+
+
+def test_planned_deload_dose_is_not_an_athlete_edit(mapping):
+    """Pushed 2×8 vs anchor 3×8, description unchanged → anchor untouched."""
+    assert _ohp(mapping, OHP_PLAN, OHP_PLAN) == []
+
+
+def test_planned_deload_dose_untouched_even_with_cosmetic_text_change(mapping):
+    desc = "Druck-Säule leicht\nKB Overhead Press: 2x8/Seite @ 8 kg KB | RPE 5\n"
+    assert _ohp(mapping, desc, OHP_PLAN) == []
+
+
+def test_without_plan_the_dose_still_drifts_from_anchor(mapping):
+    """Ad-hoc session (no plan): legacy comparison against the anchor."""
+    assert len(_ohp(mapping, OHP_PLAN, None)) == 1
+
+
+def test_athlete_raise_over_reduced_plan_syncs(mapping):
+    desc = "KB Overhead Press: 3x9/Seite @ 8 kg KB | RPE 6\n"
+    drifts = _ohp(mapping, desc, OHP_PLAN)
+    assert len(drifts) == 1
+    assert "3×9" in drifts[0].new_line and "Athlet-Edit" in drifts[0].new_line
+
+
+def test_athlete_edit_below_reduced_plan_never_lowers_anchor(mapping):
+    desc = "KB Overhead Press: 2x6/Seite @ 8 kg KB | RPE 6\n"
+    assert _ohp(mapping, desc, OHP_PLAN) == []
+
+
+def test_reduced_context_blocks_lowering_but_not_raising(mapping):
+    low = "KB Overhead Press: 2x8/Seite @ 6 kg KB | RPE 6\n"
+    high = "KB Overhead Press: 3x8/Seite @ 10 kg KB | RPE 7\n"
+    plan = "KB Overhead Press: 3x8/Seite @ 8 kg KB\n"
+    assert _ohp(mapping, low, plan, reduced=True) == []
+    raised = _ohp(mapping, high, plan, reduced=True)
+    assert len(raised) == 1 and "10 kg" in raised[0].new_line
+
+
+def test_event_edit_before_training_still_counts(mapping):
+    """Pushed 3×8 @ 5 kg, athlete lowered the event to 4 kg → edit vs plan."""
+    fx = PROGRESSIONS_FIXTURE
+    plan = "Pinch Grip Plates: 3x20s je Seite, 5 kg pro Hand | RPE 7\n"
+    drifts = sdd.compute_drifts(
+        description=_description_pinch_drop(),
+        progressions_text=fx,
+        mapping=mapping,
+        activity_id="i1",
+        activity_date="2025-05-13",
+        plan_description=plan,
+    )[0]
+    assert [d.section_header for d in drifts] == ["Pinch Grip Plates (Hantelscheiben)"]
+
+
+def test_reduced_marker_regex():
+    for t in ("Deload Woche", "Erholungswoche", "Recovery week", "Wiedereinstieg Lauf"):
+        assert sdd._REDUCED_MARKER_RE.search(t)
+    assert not sdd._REDUCED_MARKER_RE.search("Kraft Druck-Säule")
+
+
+def test_pushed_plans_roundtrip(tmp_path, monkeypatch):
+    from app.utils import paths, pushed_plans
+
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    pushed_plans.record(
+        [{"description": "A: 2x8"}, {"description": "B: 3x5"}],
+        [{"id": 11}, {"id": 12}],
+        "2026-12-15",
+    )
+    assert pushed_plans.lookup(12) == "B: 3x5"
+    assert pushed_plans.lookup("11") == "A: 2x8"
+    assert pushed_plans.lookup(99) is None
+    pushed_plans.record([{"description": "x"}], [], "2026-12-15")  # length mismatch: ignored
+    assert pushed_plans.lookup(11) == "A: 2x8"
