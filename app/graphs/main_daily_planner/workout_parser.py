@@ -149,6 +149,49 @@ def parse_workouts(llm_output: dict | list) -> tuple[str, list[dict]]:
     return coaching_notes, result
 
 
+_STRUCTURE_CONTENT_KEYS = ("step", "description", "exercises")
+
+
+def _drop_unusable_structure(w: dict, index: int) -> dict:
+    """Drop a `structure` whose steps miss the documented keys.
+
+    A step needs a numeric `duration_min` and at least one of `step`,
+    `description`, `exercises` (agents/specialist-complementary.md, output
+    format). A structure built with other keys (e.g. `title` / `minutes` /
+    `text`) rendered as "(? min): " per step and replaced the whole
+    description in intervals.icu (17.12.2026: Glute-Segment and Schulter-Mobi
+    arrived as "(? min): (? min):"). Such a structure is dropped with a warning;
+    the workout's `description` is pushed instead and workout_doc stays empty.
+    """
+    structure = w.get("structure")
+    if not isinstance(structure, list) or not structure:
+        return w
+    bad = []
+    for n, step in enumerate(structure, start=1):
+        if not isinstance(step, dict):
+            bad.append(f"step {n}: {type(step).__name__}")
+            continue
+        has_content = any(step.get(k) for k in _STRUCTURE_CONTENT_KEYS)
+        dur = step.get("duration_min")
+        has_duration = isinstance(dur, (int, float)) and not isinstance(dur, bool)
+        if not (has_content and has_duration):
+            bad.append(f"step {n}: keys {sorted(step)}")
+    if not bad:
+        return w
+    logger.warning(
+        "Workout %d '%s': structure dropped, steps need duration_min and one of %s (%s) — "
+        "pushing the description instead",
+        index, w.get("name"), "/".join(_STRUCTURE_CONTENT_KEYS), "; ".join(bad),
+    )
+    if not (w.get("description") or "").strip():
+        raise ValueError(
+            f"❌ Workout {index} '{w.get('name')}': structure unusable ({'; '.join(bad)}) "
+            f"and no description — nothing readable to push. Use step/duration_min/"
+            f"description/exercises or send a description."
+        )
+    return {**w, "structure": []}
+
+
 def _validate_structure(w: dict, index: int) -> None:
     """Detect common LLM formatting errors before pushing to intervals.icu."""
     structure = w.get("structure") or []
@@ -368,6 +411,7 @@ def prepare_workout_events(workouts: list[dict], date: str) -> list[dict]:
         # Normalize: if structure was passed as a plain string, move it to description
         if isinstance(w.get("structure"), str):
             w = {**w, "description": w["structure"], "structure": []}
+        w = _drop_unusable_structure(w, i + 1)
         _validate_structure(w, i + 1)
         structure_text = _structure_to_text(w.get("structure") or [])
         if not structure_text:
@@ -413,10 +457,15 @@ def prepare_workout_events(workouts: list[dict], date: str) -> list[dict]:
                     # a German-language athlete.
                     "locales": [],
                 }
-                # Human-readable description with time annotations (30s, 45s etc.).
-                # intervals.icu respects the explicit workout_doc over description parsing
-                # when both are sent, so time patterns here don't corrupt the duration.
-                description = _structure_to_text(structure)
+                # The specialist's `description` is the push text (agents/
+                # specialist-complementary.md: "description is mandatory — the
+                # push text for intervals.icu"); the validator checks that text,
+                # so it must also be the text that lands in intervals.icu. The
+                # structure only feeds workout_doc. Without a description the
+                # structure text (with time annotations) stands in; intervals.icu
+                # respects the explicit workout_doc over description parsing, so
+                # time patterns there don't corrupt the duration.
+                description = (w.get("description") or "").strip() or _structure_to_text(structure)
             else:
                 description = structure_text or ""
                 # No explicit structure → still send an empty workout_doc with

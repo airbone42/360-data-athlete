@@ -470,3 +470,59 @@ def test_schema_keeps_order_and_start_time() -> None:
     from app.schemas import PlannedWorkout
     w = PlannedWorkout(**_MINIMAL, order=2, start_time="07:00")
     assert (w.order, w.start_time) == (2, "07:00")
+
+
+# ---------------------------------------------------------------------------
+# Description vs structure (17.12.2026: "(? min): (? min):" in intervals.icu)
+# ---------------------------------------------------------------------------
+
+_GLUTE_DESC = "WARM-UP (3 min)\n\nClamshell: 1x12/Seite\n\nMAIN (11 min)\n\nSingle-Leg Hip Thrust: 3x8 rechts / 2x8 links"
+
+
+def _strength(**overrides: object) -> dict:
+    return {
+        "type": "WeightTraining",
+        "name": "Glute-Segment",
+        "duration_min": 14,
+        "workout_type": "WORKOUT",
+        "description": _GLUTE_DESC,
+        **overrides,
+    }
+
+
+def test_structure_with_unknown_keys_does_not_replace_the_description(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    w = _strength(structure=[{"title": "WARM-UP", "minutes": 3}, {"title": "MAIN", "minutes": 11}])
+    with caplog.at_level("WARNING"):
+        events = prepare_workout_events([w], date="2026-12-17")
+    desc = events[0]["description"]
+    assert "(? min)" not in desc
+    assert "Single-Leg Hip Thrust" in desc
+    assert events[0]["workout_doc"]["steps"] == []
+    assert "structure dropped" in caplog.text
+
+
+def test_unusable_structure_without_description_raises() -> None:
+    w = _strength(description="", structure=[{"title": "MAIN", "minutes": 11}])
+    with pytest.raises(ValueError, match="structure unusable"):
+        prepare_workout_events([w], date="2026-12-17")
+
+
+def test_description_wins_over_a_valid_structure() -> None:
+    w = _strength(structure=[
+        {"step": "Warm-up", "duration_min": 3, "description": "Clamshell"},
+        {"step": "Main", "duration_min": 11, "description": "Hip Thrust"},
+    ])
+    ev = prepare_workout_events([w], date="2026-12-17")[0]
+    assert ev["description"].startswith("WARM-UP (3 min)")
+    assert "Single-Leg Hip Thrust" in ev["description"]
+    # the structure still drives the explicit step durations
+    assert [s["duration"] for s in ev["workout_doc"]["steps"]] == [180, 660]
+    assert ev["workout_doc"]["duration"] == 840
+
+
+def test_valid_structure_without_description_still_renders() -> None:
+    w = _strength(description="", structure=[{"step": "Main", "duration_min": 11, "description": "Hip Thrust"}])
+    ev = prepare_workout_events([w], date="2026-12-17")[0]
+    assert ev["description"] == "Main (11 min): Hip Thrust"

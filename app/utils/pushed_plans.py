@@ -33,15 +33,44 @@ def _load() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _match(events: list[dict], created: list[dict]) -> list[tuple[dict, dict]]:
+    """Pair each created event with the event that was sent.
+
+    The bulk response does not keep the request order (17.12.2026: the ride and
+    the mobility block came back swapped, so each id got the other's text and the
+    drift sync would have read a plan as an athlete edit). Pair by ``uid`` first,
+    then by a unique (name, type); positional only when the response carries
+    neither (test stubs). An event that cannot be paired is left out.
+    """
+    by_uid = {e["uid"]: e for e in events if e.get("uid")}
+    by_key: dict[tuple, list[dict]] = {}
+    for e in events:
+        by_key.setdefault((e.get("name"), e.get("type")), []).append(e)
+    if not any(g.get("uid") or g.get("name") for g in created):
+        return list(zip(events, created)) if len(events) == len(created) else []
+    pairs = []
+    for got in created:
+        ev = by_uid.get(got.get("uid")) if got.get("uid") else None
+        if ev is None:
+            same = by_key.get((got.get("name"), got.get("type"))) or []
+            ev = same[0] if len(same) == 1 else None
+        if ev is not None:
+            pairs.append((ev, got))
+    return pairs
+
+
 def record(events: list[dict], created: list[dict], date_str: str) -> None:
-    """Store the pushed description per created event id (bulk order = input order)."""
+    """Store the pushed description per created event id."""
     try:
-        if not created or len(created) != len(events):
+        if not created:
+            return
+        pairs = _match(events, created)
+        if not pairs:
             return
         data = _load()
         cutoff = (date.today() - timedelta(days=KEEP_DAYS)).isoformat()
         data = {k: v for k, v in data.items() if str(v.get("date", "")) >= cutoff}
-        for ev, got in zip(events, created):
+        for ev, got in pairs:
             ev_id = got.get("id")
             desc = ev.get("description")
             if ev_id is None or not desc:

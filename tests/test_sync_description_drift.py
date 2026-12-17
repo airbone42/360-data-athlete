@@ -430,3 +430,24 @@ def test_pushed_plans_roundtrip(tmp_path, monkeypatch):
     assert pushed_plans.lookup(99) is None
     pushed_plans.record([{"description": "x"}], [], "2026-12-15")  # length mismatch: ignored
     assert pushed_plans.lookup(11) == "A: 2x8"
+
+
+def test_pushed_plans_pairs_by_uid_not_by_response_order(tmp_path, monkeypatch):
+    """17.12.2026: the bulk response came back in another order than the request."""
+    from app.utils import paths, pushed_plans
+
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    events = [
+        {"uid": "coach-d-0", "name": "Glute", "type": "WeightTraining", "description": "glute"},
+        {"uid": "coach-d-1", "name": "Rolle", "type": "Ride", "description": "ride"},
+        {"uid": "coach-d-2", "name": "Mobi", "type": "Workout", "description": "mobi"},
+    ]
+    created = [
+        {"id": 1, "uid": "coach-d-0", "name": "Glute", "type": "WeightTraining"},
+        {"id": 3, "uid": "coach-d-2", "name": "Mobi", "type": "Workout"},
+        {"id": 2, "name": "Rolle", "type": "Ride"},  # no uid: unique (name, type)
+    ]
+    pushed_plans.record(events, created, "2026-12-17")
+    assert pushed_plans.lookup(1) == "glute"
+    assert pushed_plans.lookup(2) == "ride"
+    assert pushed_plans.lookup(3) == "mobi"
