@@ -1939,12 +1939,14 @@ def check_easy_run_conservatism(workouts: list[dict], ctx: Context) -> list[Find
     if not easy_runs:
         return findings
 
+    # \b only around the word alternatives: an emoji is not a word character,
+    # so "🔴" surrounded by spaces has no word boundary and would never match.
     RECOVERY_REASON_RE = re.compile(
+        r"🔴|"
         r"\b(recovery\s*week|deload|taper\w*|active\s*injury|symptom|"
         r"erholungs\s*woche\w*|entlastung\w*|"
-        r"acute\s*fatigue|abandoned|🔴|red\s*flag|reha\s*phase|"
+        r"acute\s*fatigue|abandoned|red[-\s]*flag|reha\s*phase|"
         r"phase\s*[123]\s*aufbau|achilles[-\s]*schutz|"
-        r"hrv.*🔴|intensityreadiness.*🔴|"
         r"morgensteifigkeit|nach\s*quality|post[-\s]*quality)\b",
         re.IGNORECASE,
     )

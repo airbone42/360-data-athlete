@@ -186,3 +186,14 @@ def test_r014_block_exempts_median_fallback_too():
     ctx = _ctx(ctl=None, activities=acts)
     ctx.athlete_status = BLOCK_DE
     assert check_easy_run_conservatism([_easy_run(35)], ctx) == []
+
+
+def test_r014_exempt_on_red_marker_and_hyphenated_red_flag():
+    for text in (
+        "Ampel rot, intensityReadiness 🔴 + hrvReadiness hold.",
+        "hrv 🔴",
+        "🔴",
+        "Red-flag wellness, kurz halten.",
+    ):
+        w = _easy_run(40, coaching_notes=text)
+        assert check_easy_run_conservatism([w], _ctx(ctl=28.9)) == [], text
