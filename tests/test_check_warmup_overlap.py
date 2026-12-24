@@ -44,3 +44,40 @@ def test_overlap_only_from_prescriptions() -> None:
 def test_a_skip_name_does_not_trip_reference_filter() -> None:
     # "Skip" must not be mistaken for an omission marker.
     assert find_drills("A-Skips 2x20m") == {"A-Skips"}
+
+
+def test_only_warmup_sections_are_compared() -> None:
+    text = (
+        "STOPP: nach 2 min keine Besserung, Steigerungen streichen\n"
+        "WARM-UP (1 min)\n"
+        "Cat-Cow 2x8\n"
+        "MAIN (10 min)\n"
+        "Hip Flexor Stretch 2x30s\n"
+        "COOL-DOWN (1 min)\n"
+        "Schulterkreisen 1x10\n"
+    )
+    assert find_drills(text) == {"Cat-Cow"}
+
+
+def test_interval_run_format_stops_at_main() -> None:
+    text = "Warmup\n- Warmup 10m\n- A-Skips 2x20m\n\nMain\n- Easy 20m\n\nStrides 4x\n- Steigerung 20s\n"
+    assert find_drills(text) == {"A-Skips"}
+
+
+def test_activation_header_counts_as_warmup() -> None:
+    text = "AKTIVIERUNG (5 min)\nA-Skips 2x20m\nBALANCE-HAUPTTEIL\nPogo Hops 2x10"
+    assert find_drills(text) == {"A-Skips"}
+
+
+def test_block_named_exercise_is_not_a_header() -> None:
+    assert find_drills("WARM-UP\nBlock Pull 2x5\nCat-Cow 2x8") == {"Cat-Cow"}
+
+
+def test_isometric_hip_flexor_hold_is_not_a_mobility_drill() -> None:
+    assert find_drills("WARM-UP\nHüftbeuger-Halten im Stand an der Wand: 3x30s/Seite") == set()
+    assert find_drills("Isometric hip flexor hold 3x30s") == set()
+
+
+def test_hip_flexor_mobility_is_still_found() -> None:
+    assert find_drills("WARM-UP\nHüftbeuger-Ausfallschritt 10x/Seite") == {"Hip Flexor Mobilität"}
+    assert find_drills("Hip Flexor Stretch 30s halten") == {"Hip Flexor Mobilität"}

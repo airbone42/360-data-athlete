@@ -1,7 +1,7 @@
 """Scan today's intervals.icu workouts for duplicated warm-up drills.
 
-Holt alle WORKOUT-Events des Tages, scannt ihre Descriptions auf bekannte
-Warm-up-/Drill-Tokens und meldet Doppelungen.
+Holt alle WORKOUT-Events des Tages, scannt die Warm-up-Abschnitte ihrer
+Descriptions auf bekannte Drill-Tokens und meldet Doppelungen.
 
 Designed als Sanity-Check NACH push_workouts.py — kann mehrfach pro Tag
 laufen, weil push_workouts.py oft pro Workout separat aufgerufen wird
@@ -39,7 +39,12 @@ DRILL_PATTERNS: dict[str, list[str]] = {
     "A-Skips": [r"\bA-?Skip", r"\bA Skip"],
     "B-Skips": [r"\bB-?Skip", r"\bB Skip"],
     "Beinpendel/Leg Swings": [r"Beinpendel", r"Leg Swing"],
-    "Hip Flexor Mobilität": [r"Hip Flexor", r"Hüftöffner", r"H[uü]ftbeuger"],
+    # An isometric hip-flexor hold is a strength/rehab exercise, not the
+    # mobility drill, hence the lookahead.
+    "Hip Flexor Mobilität": [
+        r"(?:Hip[-\s]?Flexor|H[uü]ftbeuger)(?![-\s]*(?:Iso|Halte|Hold))",
+        r"Hüftöffner",
+    ],
     "Knöchelkreisen": [r"Kn[oö]chelkreis", r"Ankle Circle", r"Fu[sß]gelenk-?Rotation"],
     "Ankle Bounces": [r"Ankle Bounce"],
     "Wadenheben (locker, im WU)": [r"Wadenheben locker"],
@@ -66,6 +71,42 @@ _SECTION_HEADER_PATTERN = re.compile(
     r"^(WARM-?UP|HAUPTTEIL|HAUPT-TEIL|COOL-?DOWN|AKTIVIERUNG|BLOCK\b|MAIN\b|FINISHER\b)",
     flags=re.IGNORECASE,
 )
+
+
+# Headers that open a warm-up section, and headers that end it. A header carries
+# no ":" or "|" (those mark exercise lines) and no list dash (interval-run steps
+# like "- Warmup 10m" sit *inside* a section).
+_WARMUP_HEADER_PATTERN = re.compile(
+    r"^[#*\s]*(?:WARM[-\s]?UP|AUFW(?:Ä|AE)RM\w*|AKTIVIERUNG|ACTIVATION|MINI[-\s]WU)\b"
+    r"[^:|]{0,40}$",
+    flags=re.IGNORECASE,
+)
+_OTHER_HEADER_PATTERN = re.compile(
+    r"^[#*\s]*(?:(?:\w+-)?HAUPT-?TEIL\b|MAIN\b|COOL[-\s]?DOWN\b|ABWÄRMEN\b|FINISHER\b"
+    r"|BLOCK\s+[A-Z0-9]\b|(?:STRIDES|STEIGERUNGEN)\s+\d+\s*[x×]\s*$)"
+    r"[^:|]{0,40}$",
+    flags=re.IGNORECASE,
+)
+
+
+def _warmup_lines(text: str) -> list[str]:
+    """Return the lines of the warm-up section(s) of a workout description.
+
+    With a warm-up header, only what follows such a header counts (up to the
+    next other section). Without one, everything before the first other section
+    counts, so a free-form drill list is still checked.
+    """
+    lines = [raw.strip() for raw in text.splitlines()]
+    in_warmup = not any(_WARMUP_HEADER_PATTERN.match(line) for line in lines)
+    selected: list[str] = []
+    for line in lines:
+        if _WARMUP_HEADER_PATTERN.match(line):
+            in_warmup = True
+        elif _OTHER_HEADER_PATTERN.match(line):
+            in_warmup = False
+        elif in_warmup:
+            selected.append(line)
+    return selected
 
 
 # Lines that *name* a drill only to say it is deliberately left out here
@@ -105,7 +146,7 @@ def _is_exercise_line(line: str) -> bool:
 
 
 def find_drills(text: str) -> set[str]:
-    """Return canonical drill names found as actual exercise instructions in text.
+    """Return canonical drill names prescribed in the warm-up section(s) of text.
 
     Scannt zeilenweise und ignoriert Fließtext-Erwähnungen ohne Mengenangabe
     (z.B. Hinweise wie 'A-Skips folgen im Lauf-WU') sowie Verweis-Zeilen, die
@@ -114,8 +155,7 @@ def find_drills(text: str) -> set[str]:
     if not text:
         return set()
     found: set[str] = set()
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
+    for line in _warmup_lines(text):
         if not line or not _is_exercise_line(line) or _is_reference_line(line):
             continue
         scan_line = _strip_parentheses(line)
