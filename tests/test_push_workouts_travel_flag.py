@@ -95,7 +95,9 @@ def test_cli_parses_travel_flag(monkeypatch):
     mocked out so this stays a pure argument-plumbing test."""
     captured_calls: list[bool] = []
 
-    def fake_auto_push_balance(target_date, workouts, athlete_id, travel=False, leg_conflict=False):
+    def fake_auto_push_balance(
+        target_date, workouts, athlete_id, travel=False, leg_conflict=False, dry_run=False
+    ):
         captured_calls.append(travel)
 
     monkeypatch.setattr(pw, "_auto_push_balance", fake_auto_push_balance)
@@ -129,7 +131,9 @@ def test_cli_parses_travel_flag(monkeypatch):
 def test_cli_no_equipment_alias_sets_travel(monkeypatch):
     captured_calls: list[bool] = []
 
-    def fake_auto_push_balance(target_date, workouts, athlete_id, travel=False, leg_conflict=False):
+    def fake_auto_push_balance(
+        target_date, workouts, athlete_id, travel=False, leg_conflict=False, dry_run=False
+    ):
         captured_calls.append(travel)
 
     monkeypatch.setattr(pw, "_auto_push_balance", fake_auto_push_balance)
@@ -162,7 +166,9 @@ def test_cli_no_equipment_alias_sets_travel(monkeypatch):
 def test_cli_travel_defaults_off(monkeypatch):
     captured_calls: list[bool] = []
 
-    def fake_auto_push_balance(target_date, workouts, athlete_id, travel=False, leg_conflict=False):
+    def fake_auto_push_balance(
+        target_date, workouts, athlete_id, travel=False, leg_conflict=False, dry_run=False
+    ):
         captured_calls.append(travel)
 
     monkeypatch.setattr(pw, "_auto_push_balance", fake_auto_push_balance)

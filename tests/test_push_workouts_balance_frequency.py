@@ -187,3 +187,40 @@ def test_short_or_untagged_activities_do_not_count(monkeypatch):
     _wire(monkeypatch, [], _STATUS_3_PER_WEEK, captured, activities=activities)
     pw._auto_push_balance("2026-09-10", [], "athlete1")
     assert captured.get("called") is True
+
+
+def test_recording_paired_to_a_balance_event_counts(monkeypatch):
+    """A recording carries its own tags; the pairing makes it a balance unit."""
+    captured: dict = {}
+    events = [{**_balance_event("2026-09-09"), "id": 11}]
+    activity = {**_balance_activity("2026-09-09", tags=()), "paired_event_id": "11"}
+    _wire(monkeypatch, events, _STATUS_3_PER_WEEK, captured, activities=[activity])
+    pw._auto_push_balance("2026-09-10", [], "athlete1")
+    assert captured.get("called") is None
+
+
+def test_log_names_pushed_units_that_were_not_done(monkeypatch, caplog):
+    captured: dict = {}
+    events = [{**_balance_event("2026-09-06"), "id": 1}, {**_balance_event("2026-09-08"), "id": 2}]
+    _wire(monkeypatch, events, _STATUS_3_PER_WEEK, captured,
+          activities=[_balance_activity("2026-09-06")])
+    caplog.set_level("INFO")
+    pw._auto_push_balance("2026-09-09", [], "athlete1")
+    assert "done in the window: 2026-09-06; pushed or planned but not done (not counted): 2026-09-08" in caplog.text
+    assert captured.get("called") is True
+
+
+def test_dry_run_reports_the_unit_without_writing(monkeypatch, caplog):
+    captured: dict = {}
+    _wire(monkeypatch, [], _STATUS_3_PER_WEEK, captured)
+    seen: dict = {}
+
+    async def capture_push(athlete_id, events, dry_run=False, date_str=None):
+        seen["dry_run"] = dry_run
+        return events
+
+    monkeypatch.setattr(pw, "_push", capture_push)
+    caplog.set_level("INFO")
+    pw._auto_push_balance("2026-09-10", [], "athlete1", dry_run=True)
+    assert seen == {"dry_run": True}
+    assert "a push would add rotation" in caplog.text

@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 from pydantic import ValidationError
 
-from app.analytics.balance_schedule import BALANCE_MIN_DURATION_MIN
+from app.analytics.balance_schedule import BALANCE_MIN_DURATION_MIN, mark_paired_balance
 from app.analytics.recovery import (
     MUSCLE_OVERLAP_RULES,
     NINJA_PILLAR_KEYWORDS,
@@ -245,7 +245,9 @@ def build_context(state: AthleteContextState) -> dict:
     weather_data = state["weather"]
     today = date.fromisoformat(state["date"])
 
-    activities_with_workout = _pair_activities_with_workouts(activities, workouts)
+    activities_with_workout = mark_paired_balance(
+        _pair_activities_with_workouts(activities, workouts), workouts
+    )
 
     hrv = wellness.get("hrv")
     rhr = wellness.get("restingHR")

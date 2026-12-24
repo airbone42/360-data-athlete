@@ -21,6 +21,13 @@ sessions per week, not a short daily drill. The budget and the gap count
 *executed* units — activities tagged `balance` of at least 8 minutes, the
 source of the planning context's "Balance overdue" warning — never planned
 events, so a unit that was pushed but not done does not hold the week closed.
+An activity paired to a `balance` event counts like a tagged one. A log or
+ledger row saying a unit was pushed is not evidence that it was done; the
+push log lists the done and the not-done days of the window.
+
+**Time cap.** The cadence does not know how much time the athlete has today.
+`--dry-run` shows the unit a push would add (with its length); when it does
+not fit the day's cap or the approved plan, push with `--no-auto-balance`.
 
 **Placement.** The unit is scheduled before the day's earliest existing
 session. Balance work belongs on fresh legs — the perturbation effect comes

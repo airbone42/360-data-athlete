@@ -87,6 +87,48 @@ def min_gap_days(sessions_per_week: int) -> int:
     return max(1, 7 // max(1, sessions_per_week))
 
 
+def _has_balance_tag(item: dict) -> bool:
+    return "balance" in [str(t).lower() for t in (item.get("tags") or [])]
+
+
+def mark_paired_balance(activities: list[dict], events: list[dict]) -> list[dict]:
+    """Tag activities that are paired to a balance event.
+
+    A ticked-off unit inherits the event's tags, but a recording paired to the
+    event carries its own, so it would not count as a balance unit. Returns a
+    new list, the input dicts stay untouched.
+    """
+    balance_ids = {
+        str(e["id"]) for e in events if e.get("id") is not None and _has_balance_tag(e)
+    }
+    return [
+        {**a, "tags": [*(a.get("tags") or []), "balance"]}
+        if str(a.get("paired_event_id")) in balance_ids and not _has_balance_tag(a)
+        else a
+        for a in activities
+    ]
+
+
+def unexecuted_balance_dates(
+    target_date: date, events: list[dict], activities: list[dict]
+) -> list[date]:
+    """Past days with a balance event but no executed unit.
+
+    Only used to say in the log why a pushed unit did not count: a push (or a
+    ledger row recording it) is easily read as a unit that was done.
+    """
+    done = set(executed_balance_dates(activities))
+    planned: set[date] = set()
+    for e in events:
+        if not _has_balance_tag(e):
+            continue
+        try:
+            planned.add(date.fromisoformat(activity_date(e)))
+        except ValueError:
+            continue
+    return sorted(d for d in planned - done if d < target_date)
+
+
 def executed_balance_dates(activities: list[dict]) -> list[date]:
     """Dates of balance units that were actually done.
 
@@ -98,8 +140,7 @@ def executed_balance_dates(activities: list[dict]) -> list[date]:
     """
     dates: list[date] = []
     for a in activities:
-        tags = [str(t).lower() for t in (a.get("tags") or [])]
-        if "balance" not in tags:
+        if not _has_balance_tag(a):
             continue
         if (a.get("moving_time") or 0) / 60 < BALANCE_MIN_DURATION_MIN:
             continue

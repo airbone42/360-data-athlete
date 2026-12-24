@@ -418,12 +418,14 @@ def main() -> None:
     logger.info("push_workouts: created %d event(s): %s", len(created), ids)
     print(json.dumps(created, ensure_ascii=False, indent=2))
 
+    # The dry run goes through the decision too: the unit is part of the day's
+    # plan and has to be visible before the athlete approves it.
+    if not args.no_auto_balance:
+        _auto_push_balance(
+            args.date, workouts, athlete_id,
+            travel=args.travel, leg_conflict=args.leg_conflict, dry_run=args.dry_run,
+        )
     if not args.dry_run:
-        if not args.no_auto_balance:
-            _auto_push_balance(
-                args.date, workouts, athlete_id,
-                travel=args.travel, leg_conflict=args.leg_conflict,
-            )
         _warn_on_warmup_overlap(args.date)
 
 
@@ -515,6 +517,7 @@ def _auto_push_balance(
     athlete_id: str,
     travel: bool = False,
     leg_conflict: bool = False,
+    dry_run: bool = False,
 ) -> None:
     """Push the daily balance rotation as a third workout if none exists yet.
 
@@ -531,8 +534,9 @@ def _auto_push_balance(
       target date (idempotent — re-pushes don't stack duplicates).
     - The athlete's configured weekly cadence is already met in the rolling
       7-day window, or the minimum gap since the last unit has not elapsed
-      (counted over *executed* units — activities tagged `balance`, the same
-      source as the "Balance overdue" warning — not over planned events)
+      (counted over *executed* units — activities tagged `balance` or paired
+      to a `balance` event, the same source as the "Balance overdue" warning
+      — not over planned events)
       (`balance_sessions_per_week` in athlete_status.md; framework default
       is 7, i.e. daily, so an unconfigured athlete is unaffected).
 
@@ -568,8 +572,10 @@ def _auto_push_balance(
         from app.analytics.balance_schedule import (
             balance_due,
             executed_balance_dates,
+            mark_paired_balance,
             next_rotation,
             parse_balance_frequency,
+            unexecuted_balance_dates,
         )
         from get_balance_rotation import build_rotation_workout
 
@@ -592,10 +598,17 @@ def _auto_push_balance(
         # activity) must not use up the weekly budget: three
         # unexecuted pushes kept the cadence closed while planningConstraints
         # reported "Balance overdue".
+        activities = mark_paired_balance(activities, window)
         balance_dates = executed_balance_dates(activities)
 
         sessions_per_week = parse_balance_frequency(_read_config("athlete_status.md"))
         due, reason = balance_due(target, balance_dates, sessions_per_week)
+        if sessions_per_week < 7:
+            logger.info(
+                "Auto-balance: units done in the window: %s; pushed or planned but not done (not counted): %s",
+                ", ".join(sorted(d.isoformat() for d in balance_dates)) or "none",
+                ", ".join(d.isoformat() for d in unexecuted_balance_dates(target, window, activities)) or "none",
+            )
         if not due:
             logger.info("Auto-balance: not due for %s — %s", target_date, reason)
             return
@@ -605,13 +618,17 @@ def _auto_push_balance(
         rotation, workout = build_rotation_workout(
             target, travel=travel, leg_conflict=leg_conflict, rotation=rotation
         )
-        logger.info(
-            "Auto-balance: pushing rotation %s for %s (%s)", rotation, target_date, reason
-        )
         events = prepare_workout_events([workout], target_date)
+        minutes = round((events[0].get("moving_time") or 0) / 60) if events else 0
+        logger.info(
+            "Auto-balance: %s rotation %s (%d min, on top of the pushed plan) for %s (%s)",
+            "[DRY-RUN] a push would add" if dry_run else "pushing",
+            rotation, minutes, target_date, reason,
+        )
         _shift_before_earliest(events, today_events)
-        asyncio.run(_push(athlete_id, events, dry_run=False, date_str=target_date))
-        logger.info("Auto-balance: rotation %s pushed", rotation)
+        asyncio.run(_push(athlete_id, events, dry_run=dry_run, date_str=target_date))
+        if not dry_run:
+            logger.info("Auto-balance: rotation %s pushed", rotation)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Auto-balance push failed (fail-soft): %s", exc)
 

@@ -251,6 +251,13 @@ rotation** (rule "Balance rotation" in `framework/CLAUDE.md` → Feedback loop) 
 idempotent (skips if a `balance`-tagged event already exists for the
 date) and fail-soft (never blocks the main push). Opt out with
 `--no-auto-balance` only when explicitly justified (e.g. surgical
-recovery day, athlete-requested skip).
+recovery day, athlete-requested skip, or the unit does not fit the
+athlete's time cap for the day).
+
+The auto-pushed unit is part of the day's plan. Run `push_workouts.py
+--date {DATE} --dry-run` on the same workouts **before proposing them**:
+the log says whether a balance unit would be added and how long it is.
+Name it in the proposal and count it against any time cap, or leave it
+out and push with `--no-auto-balance`.
 
 "✅ Plan created and pushed to intervals.icu."
