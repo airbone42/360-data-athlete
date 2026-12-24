@@ -439,6 +439,12 @@ def _read_config(path: str) -> str:
         return ""
 
 
+def _latest_balance_event(balance_events: list[dict]) -> dict | None:
+    """The balance event with the latest start, or None."""
+    dated = [e for e in balance_events if e.get("start_date_local")]
+    return max(dated, key=lambda e: e["start_date_local"]) if dated else None
+
+
 def _last_rotation_key(balance_events: list[dict]) -> str | None:
     """Recover the rotation key of the most recent balance event.
 
@@ -457,10 +463,9 @@ def _last_rotation_key(balance_events: list[dict]) -> str | None:
     except Exception:  # noqa: BLE001
         return None
 
-    dated = [e for e in balance_events if e.get("start_date_local")]
-    if not dated:
+    latest = _latest_balance_event(balance_events)
+    if not latest:
         return None
-    latest = max(dated, key=lambda e: e["start_date_local"])
     name = (latest.get("name") or "").strip()
     if not name:
         return None
@@ -471,7 +476,7 @@ def _last_rotation_key(balance_events: list[dict]) -> str | None:
         if pool_name and pool_name.lower() in name.lower():
             return key
     # Explicit marker as a fallback for renamed pool entries.
-    m = _re.search(r"Rotation\s+([ABCD])", name)
+    m = _re.search(r"\bRotation\s+([ABCD])\b", name)
     return m.group(1) if m else None
 
 
@@ -577,6 +582,7 @@ def _auto_push_balance(
             parse_balance_frequency,
             unexecuted_balance_dates,
         )
+        from app.utils.activity_helpers import event_marks_skipped
         from get_balance_rotation import build_rotation_workout
 
         target = _date.fromisoformat(target_date)
@@ -614,7 +620,13 @@ def _auto_push_balance(
             return
 
         previous_key = _last_rotation_key(balance_events)
-        rotation = next_rotation(previous_key, target)
+        # A unit marked "Nicht gemacht" is offered again instead of stepped
+        # past, so no rotation entry silently drops out of the cycle.
+        latest = _latest_balance_event(balance_events)
+        if previous_key and event_marks_skipped(latest.get("description")):
+            rotation = previous_key
+        else:
+            rotation = next_rotation(previous_key, target)
         rotation, workout = build_rotation_workout(
             target, travel=travel, leg_conflict=leg_conflict, rotation=rotation
         )

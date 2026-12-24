@@ -14,7 +14,9 @@ travel or leg-conflict day needs the fallback details.
 `balance_sessions_per_week` in `config/athlete_status.md` lowers it. Below 7
 the push also enforces a minimum gap (`7 // n` days) and steps the A/B/C/D
 rotation on from the previous session rather than picking by date — at a
-two-day gap the date arithmetic keeps drawing the same keys. Set a lower
+two-day gap the date arithmetic keeps drawing the same keys. When the previous
+session in the window is marked "Nicht gemacht", its key is offered again
+instead. Set a lower
 value when the balance work is a real prevention block: the programmes that
 reduced lateral ankle sprains ran 2–3 progressive, perturbation-based
 sessions per week, not a short daily drill. The budget and the gap count

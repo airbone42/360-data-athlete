@@ -224,3 +224,27 @@ def test_dry_run_reports_the_unit_without_writing(monkeypatch, caplog):
     pw._auto_push_balance("2026-09-10", [], "athlete1", dry_run=True)
     assert seen == {"dry_run": True}
     assert "a push would add rotation" in caplog.text
+
+
+def test_rotation_offers_a_skipped_unit_again(monkeypatch):
+    """"Nicht gemacht" must not let a rotation entry drop out of the cycle."""
+    captured: dict = {}
+    events = [
+        _balance_event("2026-09-07", "Balance (Rotation B)"),
+        {**_balance_event("2026-09-09", "Balance (Rotation C)"),
+         "description": "x\n-> Feedback: Nicht gemacht"},
+    ]
+    _wire(monkeypatch, events, _STATUS_3_PER_WEEK, captured,
+          activities=[_balance_activity("2026-09-07")])
+    pw._auto_push_balance("2026-09-10", [], "athlete1")
+    assert captured.get("rotation") == "C"
+
+
+def test_rotation_steps_on_from_a_unit_that_is_not_marked_skipped(monkeypatch):
+    captured: dict = {}
+    events = [_balance_event("2026-09-07", "Balance (Rotation B)")]
+    _wire(monkeypatch, events, _STATUS_3_PER_WEEK, captured,
+          activities=[_balance_activity("2026-09-07")])
+    pw._auto_push_balance("2026-09-10", [], "athlete1")
+    assert captured.get("rotation") == "C"
+
