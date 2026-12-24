@@ -12,7 +12,11 @@ logger = logging.getLogger(__name__)
 
 from pydantic import ValidationError
 
-from app.analytics.balance_schedule import BALANCE_MIN_DURATION_MIN
+from app.analytics.balance_schedule import (
+    BALANCE_MIN_DURATION_MIN,
+    auto_push_hint,
+    parse_balance_frequency,
+)
 from app.analytics.recovery import (
     MUSCLE_OVERLAP_RULES,
     NINJA_PILLAR_KEYWORDS,
@@ -396,6 +400,12 @@ def build_context(state: AthleteContextState) -> dict:
     if ledger_gap_warning:
         warnings.append(ledger_gap_warning)
     skipped_workouts = _find_skipped_workouts(activities, state["workouts"], today)
+    balance_auto_push = auto_push_hint(
+        today,
+        activities,
+        workouts + events,
+        parse_balance_frequency(_read_optional_config("athlete_status.md")),
+    )
 
     # Shoe context (optional — degrades silently if no shoe backend configured).
     # `shoes` is the shoe list assembled by fetch_context from intervals.icu
@@ -525,6 +535,7 @@ def build_context(state: AthleteContextState) -> dict:
         "hrvReadiness": hrv_readiness,
         "hrvCvTrend": hrv_cv_trend,
         "skippedWorkouts": skipped_workouts,
+        "balanceAutoPush": balance_auto_push,
         "dataWarnings": warnings,
         # Shoe context (empty dicts/lists when no shoe backend configured)
         "shoes": shoe_ctx.get("shoes", []),

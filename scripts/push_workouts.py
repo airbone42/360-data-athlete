@@ -567,10 +567,13 @@ def _auto_push_balance(
 
         from app.analytics.balance_schedule import (
             balance_due,
+            describe_history,
             executed_balance_dates,
             next_rotation,
             parse_balance_frequency,
+            skipped_balance_dates,
         )
+        from app.utils.activity_helpers import event_marks_skipped
         from get_balance_rotation import build_rotation_workout
 
         target = _date.fromisoformat(target_date)
@@ -596,11 +599,18 @@ def _auto_push_balance(
 
         sessions_per_week = parse_balance_frequency(_read_config("athlete_status.md"))
         due, reason = balance_due(target, balance_dates, sessions_per_week)
+        reason += "; " + describe_history(
+            target, balance_dates, skipped_balance_dates(window)
+        )
         if not due:
             logger.info("Auto-balance: not due for %s — %s", target_date, reason)
             return
 
-        previous_key = _last_rotation_key(balance_events)
+        # A unit marked "Nicht gemacht" was never trained: the rotation
+        # offers its key again instead of stepping past it.
+        previous_key = _last_rotation_key(
+            [e for e in balance_events if not event_marks_skipped(e.get("description"))]
+        )
         rotation = next_rotation(previous_key, target)
         rotation, workout = build_rotation_workout(
             target, travel=travel, leg_conflict=leg_conflict, rotation=rotation

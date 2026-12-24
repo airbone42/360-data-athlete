@@ -36,7 +36,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-from app.utils.activity_helpers import activity_date
+from app.utils.activity_helpers import activity_date, event_marks_skipped
 
 ROTATION_KEYS = ["A", "B", "C", "D"]
 
@@ -108,6 +108,70 @@ def executed_balance_dates(activities: list[dict]) -> list[date]:
         except ValueError:
             continue
     return dates
+
+
+def _is_balance(item: dict) -> bool:
+    return "balance" in [str(t).lower() for t in (item.get("tags") or [])]
+
+
+def skipped_balance_dates(events: list[dict]) -> list[date]:
+    """Dates of planned units the athlete marked "Nicht gemacht"."""
+    dates: list[date] = []
+    for e in events:
+        if not _is_balance(e) or not event_marks_skipped(e.get("description")):
+            continue
+        try:
+            dates.append(date.fromisoformat(activity_date(e)))
+        except ValueError:
+            continue
+    return dates
+
+
+def describe_history(
+    target_date: date, done: list[date], skipped: list[date]
+) -> str:
+    """What the rolling 7-day window holds: executed and skipped units.
+
+    A pushed unit looks like a done one in any plan log; naming both lists
+    keeps "pushed" from being read as "done".
+    """
+    window_start = target_date - timedelta(days=6)
+
+    def fmt(dates: list[date]) -> str:
+        hit = sorted({d for d in dates if window_start <= d <= target_date})
+        return ", ".join(d.isoformat() for d in hit) or "none"
+
+    return f"done: {fmt(done)}; marked not done: {fmt(skipped)}"
+
+
+def auto_push_hint(
+    target_date: date,
+    activities: list[dict],
+    events: list[dict],
+    sessions_per_week: int,
+) -> str:
+    """Planning-context line: will the push add a balance unit on its own?
+
+    The unit is added *after* the athlete approved the day plan, so the
+    planner has to know beforehand, or a day with a time cap silently grows.
+    Same inputs and verdict as `push_workouts._auto_push_balance`.
+    """
+    if any(
+        _is_balance(e) and activity_date(e) == target_date.isoformat()
+        for e in events
+    ):
+        return "Balance auto-push: a unit is already planned today, none is added."
+    done = executed_balance_dates(activities)
+    due, reason = balance_due(target_date, done, sessions_per_week)
+    history = describe_history(target_date, done, skipped_balance_dates(events))
+    if not due:
+        return f"Balance auto-push: not due today ({reason}; {history})."
+    return (
+        f"Balance auto-push: DUE today ({reason}; {history}). The push adds a "
+        "balance unit of about 12 min unless the plan carries one: name it in "
+        "the proposal and count it against the day's time budget, or push with "
+        "--no-auto-balance."
+    )
 
 
 def balance_due(

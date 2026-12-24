@@ -21,6 +21,13 @@ sessions per week, not a short daily drill. The budget and the gap count
 *executed* units — activities tagged `balance` of at least 8 minutes, the
 source of the planning context's "Balance overdue" warning — never planned
 events, so a unit that was pushed but not done does not hold the week closed.
+The rotation likewise offers the key of a unit marked "Nicht gemacht" again.
+
+**Announced before the push.** The unit is added after the athlete approved
+the day plan, so the planning context carries `balanceAutoPush`: due or not,
+the units done and marked not done in the rolling 7 days. When it is due the
+proposal names the unit; on a day with a time cap it either counts against the
+cap or the push runs with `--no-auto-balance`.
 
 **Placement.** The unit is scheduled before the day's earliest existing
 session. Balance work belongs on fresh legs — the perturbation effect comes
@@ -40,8 +47,8 @@ python3 "${CLAUDE_PLUGIN_ROOT:-.}"/scripts/get_balance_rotation.py --date YYYY-M
   not shortened
 - Pool: `config/balance_pool.json`
 - Opt-out: `push_workouts.py --no-auto-balance` only when explicitly
-  justified (surgical recovery day, athlete-requested skip). Default is
-  auto-on.
+  justified (surgical recovery day, athlete-requested skip, the day's time
+  cap leaves no room). Default is auto-on.
 
 **Pool-content rules (policy):**
 - **Every rotation entry MUST carry an S-rating column** (S1–S5,

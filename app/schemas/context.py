@@ -54,3 +54,4 @@ class ContextDict(BaseModel):
     hrv_cv_trend: Any = Field(None, alias="hrvCvTrend")
     skipped_workouts: list[Any] = Field(default_factory=list, alias="skippedWorkouts")
     data_warnings: list[Any] = Field(default_factory=list, alias="dataWarnings")
+    balance_auto_push: Any = Field(None, alias="balanceAutoPush")

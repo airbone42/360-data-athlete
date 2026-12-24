@@ -50,6 +50,7 @@ REQUIRED_CONTEXT_KEYS = {
     "hrvReadiness",
     "hrvCvTrend",
     "skippedWorkouts",
+    "balanceAutoPush",
     "dataWarnings",
 }
 

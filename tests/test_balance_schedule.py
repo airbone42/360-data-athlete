@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 from app.analytics.balance_schedule import (  # noqa: E402
     BALANCE_MIN_DURATION_MIN,
     DEFAULT_SESSIONS_PER_WEEK,
+    auto_push_hint,
     balance_due,
     executed_balance_dates,
     min_gap_days,
@@ -181,3 +182,29 @@ def test_cadence_and_overdue_warning_agree():
     fresh = [_act(TODAY - timedelta(days=2))]
     assert "Balance overdue" not in (_compute_complementary_due(fresh, TODAY) or "")
     assert executed_balance_dates(fresh) == [TODAY - timedelta(days=2)]
+
+
+# ─── Planning-context hint ───────────────────────────────────────────────
+
+def _item(days_ago: int, **extra) -> dict:
+    day = (TODAY - timedelta(days=days_ago)).isoformat()
+    return {"start_date_local": f"{day}T06:00:00", "tags": ["balance"], **extra}
+
+
+def test_hint_due_names_done_and_skipped_units():
+    """A pushed-but-skipped unit must not read as done."""
+    skipped = _item(1, description="-> Feedback: Nicht gemacht (Tricorder)")
+    hint = auto_push_hint(TODAY, [_item(3, moving_time=720)], [_item(3), skipped], 3)
+    assert "DUE today" in hint and "1/3" in hint
+    assert f"done: {_days_ago(3)[0].isoformat()}" in hint
+    assert f"marked not done: {_days_ago(1)[0].isoformat()}" in hint
+    assert "--no-auto-balance" in hint
+
+
+def test_hint_not_due_inside_the_minimum_gap():
+    hint = auto_push_hint(TODAY, [_item(1, moving_time=720)], [], 3)
+    assert "not due today" in hint and "minimum gap" in hint
+
+
+def test_hint_unit_already_planned_today():
+    assert "already planned" in auto_push_hint(TODAY, [], [_item(0)], 3)

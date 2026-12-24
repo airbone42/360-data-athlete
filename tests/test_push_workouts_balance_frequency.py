@@ -187,3 +187,24 @@ def test_short_or_untagged_activities_do_not_count(monkeypatch):
     _wire(monkeypatch, [], _STATUS_3_PER_WEEK, captured, activities=activities)
     pw._auto_push_balance("2026-09-10", [], "athlete1")
     assert captured.get("called") is True
+
+
+def _skipped_event(date_str: str, name: str = "Balance"):
+    return {**_balance_event(date_str, name),
+            "description": "x\n\n-> Feedback: Nicht gemacht (Tricorder)"}
+
+
+def test_rotation_offers_a_skipped_unit_again(monkeypatch):
+    """B was done, C marked "Nicht gemacht": the next push is C, not D."""
+    import json
+    with open(gbr._pool_path(), encoding="utf-8") as f:
+        sessions = json.load(f)["sessions"]
+    captured: dict = {}
+    events = [
+        _balance_event("2026-09-07", name=sessions["B"]["name"]),
+        _skipped_event("2026-09-09", name=sessions["C"]["name"]),
+    ]
+    _wire(monkeypatch, events, _STATUS_3_PER_WEEK, captured,
+          activities=[_balance_activity("2026-09-07")])
+    pw._auto_push_balance("2026-09-10", [], "athlete1")
+    assert captured.get("rotation") == "C"
