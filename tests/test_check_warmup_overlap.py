@@ -81,3 +81,22 @@ def test_isometric_hip_flexor_hold_is_not_a_mobility_drill() -> None:
 def test_hip_flexor_mobility_is_still_found() -> None:
     assert find_drills("WARM-UP\nHüftbeuger-Ausfallschritt 10x/Seite") == {"Hip Flexor Mobilität"}
     assert find_drills("Hip Flexor Stretch 30s halten") == {"Hip Flexor Mobilität"}
+
+
+def test_drill_named_only_in_the_note_is_ignored() -> None:
+    balance = (
+        "AKTIVIERUNG (5 min)\n\n"
+        "Becken-Kreise im Stand: 10×/Richtung | Ersatz für Beinpendel, solange die Leiste reizt\n\n"
+        "Inchworm: 5× — aus dem Stand in die High-Plank\n\n"
+        "BALANCE-HAUPTTEIL\n\n"
+        "Inselpfad im Tempo: 3×30s"
+    )
+    run = "Warmup\n- Beinpendel 2m — 10x/Seite locker aus der Hüfte\n"
+    workouts = [{"name": "Balance", "description": balance}, {"name": "Run", "description": run}]
+    assert find_drills(run) == {"Beinpendel/Leg Swings"}
+    assert detect_overlaps(workouts) == []
+
+
+def test_drill_in_step_cue_is_ignored() -> None:
+    assert find_drills("- Pelvis circles 1m — stands in for leg swings") == set()
+    assert find_drills("- Hip Flexor 30s — per side") == {"Hip Flexor Mobilität"}

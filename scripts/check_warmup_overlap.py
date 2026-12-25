@@ -135,6 +135,18 @@ def _strip_parentheses(line: str) -> str:
     return re.sub(r"\([^)]*\)", "", line)
 
 
+# The exercise name ends at the first ":" or spaced dash ("Name: dose | note",
+# "- Name 2m — cue"). Whatever follows is instruction or rationale and may
+# mention a drill that is not performed ("replaces leg swings for now").
+_NAME_END_PATTERN = re.compile(r":|\s[—–-]\s")
+
+
+def _exercise_name(line: str) -> str:
+    """Return the name part of an exercise line, without annotations."""
+    bare = _strip_parentheses(line).lstrip("-*• ")
+    return _NAME_END_PATTERN.split(bare, maxsplit=1)[0]
+
+
 def _is_exercise_line(line: str) -> bool:
     """True wenn die Zeile wie eine Übungs-Anweisung aussieht.
 
@@ -148,6 +160,7 @@ def _is_exercise_line(line: str) -> bool:
 def find_drills(text: str) -> set[str]:
     """Return canonical drill names prescribed in the warm-up section(s) of text.
 
+    Drills zählen nur im Übungsnamen (``_exercise_name``), nicht in Hinweisen.
     Scannt zeilenweise und ignoriert Fließtext-Erwähnungen ohne Mengenangabe
     (z.B. Hinweise wie 'A-Skips folgen im Lauf-WU') sowie Verweis-Zeilen, die
     einen Drill nur als bewusst ausgelassen nennen (``_REFERENCE_PATTERN``).
@@ -158,12 +171,12 @@ def find_drills(text: str) -> set[str]:
     for line in _warmup_lines(text):
         if not line or not _is_exercise_line(line) or _is_reference_line(line):
             continue
-        scan_line = _strip_parentheses(line)
+        exercise = _exercise_name(line)
         for name, patterns in DRILL_PATTERNS.items():
             if name in found:
                 continue
             for pat in patterns:
-                if re.search(pat, scan_line, flags=re.IGNORECASE):
+                if re.search(pat, exercise, flags=re.IGNORECASE):
                     found.add(name)
                     break
     return found
