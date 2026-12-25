@@ -250,7 +250,45 @@ def _format_coach_plan_marker(planned_workout: dict) -> str:
     return "[coach-plan:" + ",".join(parts) + "]"
 
 
-async def _enrich_with_shoes(events: list[dict], workouts: list[dict], weather: str, date_str: str) -> None:
+def _pin_shoe(shoe_ctx: dict, choice: str, reason: str) -> dict:
+    """Make the coach's own shoe pick the primary recommendation.
+
+    ``choice`` is a gear id or the exact gear name. Only shoes in the active
+    fleet qualify; anything else raises, so a typo never ends in an event
+    without a shoe line.
+    """
+    shoes = (shoe_ctx or {}).get("shoes") or []
+    wanted = choice.strip().lower()
+    shoe = next(
+        (
+            s for s in shoes
+            if wanted in (str(s.get("gear_key", "")).lower(), str(s.get("name", "")).strip().lower())
+        ),
+        None,
+    )
+    if shoe is None:
+        available = ", ".join(f"{s.get('name')} ({s.get('gear_key')})" for s in shoes) or "none"
+        raise ValueError(f"--shoe {choice!r} is not an active shoe. Active: {available}")
+    primary = {
+        "gear_id": shoe["gear_key"],
+        "name": shoe["name"],
+        "distance_km": shoe.get("distance_km"),
+        "reason": reason.strip() or "coach's choice",
+    }
+    # The advisor's alternative is dropped: the athlete sees one statement.
+    return {**shoe_ctx, "shoeRecommendation": {"primary": primary}, "shoeWarnings": [
+        w for w in (shoe_ctx.get("shoeWarnings") or []) if w.get("gear_id") == shoe["gear_key"]
+    ]}
+
+
+async def _enrich_with_shoes(
+    events: list[dict],
+    workouts: list[dict],
+    weather: str,
+    date_str: str,
+    shoe: str | None = None,
+    shoe_reason: str = "",
+) -> None:
     """Append shoe-recommendation footer to Run event descriptions in-place.
 
     The footer carries the recommendation **plus** a ``[coach-gear:<id>]``
@@ -259,6 +297,11 @@ async def _enrich_with_shoes(events: list[dict], workouts: list[dict], weather: 
     re-deriving it. The native mileage accrues on the finished activity, not
     the plan.
     """
+    has_run = any(
+        (w.get("type") if isinstance(w, dict) else getattr(w, "type", None)) == "Run" for w in workouts
+    )
+    if shoe and (settings.shoe_tracking_backend != "intervals" or not has_run):
+        raise ValueError("--shoe needs a Run workout and SHOE_TRACKING_BACKEND=intervals")
     if settings.shoe_tracking_backend != "intervals":
         return
     if not any(w.get("type") == "Run" for w in workouts):
@@ -266,6 +309,8 @@ async def _enrich_with_shoes(events: list[dict], workouts: list[dict], weather: 
     try:
         shoe_ctx = await _recommend_shoes(workouts, weather, date_str)
     except Exception as exc:
+        if shoe:
+            raise
         logger.warning("Shoe recommendation failed: %s — workouts pushed without shoe footer", exc)
         return
     # Same disambiguation as shoe_recommend.recommend(): the advisor scores
@@ -278,6 +323,8 @@ async def _enrich_with_shoes(events: list[dict], workouts: list[dict], weather: 
     )
     if plan_wo is not None and not isinstance(plan_wo, dict):
         plan_wo = plan_wo.model_dump() if hasattr(plan_wo, "model_dump") else dict(plan_wo)
+    if shoe:
+        shoe_ctx = _pin_shoe(shoe_ctx, shoe, shoe_reason)
     footer = _format_shoe_footer(
         shoe_ctx,
         include_gear_marker=(settings.shoe_tracking_backend == "intervals"),
@@ -285,6 +332,9 @@ async def _enrich_with_shoes(events: list[dict], workouts: list[dict], weather: 
     )
     if not footer:
         return
+    if shoe:
+        # Tells the context path that this pick overrides the advisor's filters.
+        footer += "\n[coach-gear-choice]"
     for ev in events:
         if ev.get("type") == "Run":
             current = (ev.get("description") or "").rstrip()
@@ -302,7 +352,18 @@ def main() -> None:
         default="",
         help="weatherInfo string — used to enrich Run events with shoe recommendation footer",
     )
+    shoe_group = parser.add_mutually_exclusive_group()
+    shoe_group.add_argument(
+        "--shoe",
+        help="Gear id or exact name of the shoe for the Run events, when the coach or "
+             "athlete decides against the advisor. Keeps footer and [coach-gear] marker.",
+    )
     parser.add_argument(
+        "--shoe-reason",
+        default="",
+        help="One-line reason shown with --shoe",
+    )
+    shoe_group.add_argument(
         "--no-shoes",
         action="store_true",
         help="Skip automatic shoe-recommendation footer for Run events",
@@ -397,7 +458,14 @@ def main() -> None:
     logger.info("push_workouts: %d workout(s) for %s", len(workouts), args.date)
     events = prepare_workout_events(workouts, args.date)
     if not args.no_shoes:
-        asyncio.run(_enrich_with_shoes(events, workouts, args.weather, args.date))
+        try:
+            asyncio.run(_enrich_with_shoes(
+                events, workouts, args.weather, args.date,
+                shoe=args.shoe, shoe_reason=args.shoe_reason,
+            ))
+        except ValueError as exc:
+            logger.error("Push aborted: %s", exc)
+            sys.exit(1)
     athlete_id = settings.intervals_icu_athlete_id
     suffix = " (dry-run)" if args.dry_run else ""
     display = f"Push workouts — {len(workouts)} sessions on {args.date}{suffix}"

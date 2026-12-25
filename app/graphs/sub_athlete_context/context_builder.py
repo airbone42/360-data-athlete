@@ -171,6 +171,8 @@ def _build_shoe_planned_workouts(events: list[dict], today_iso: str) -> list[dic
         }
         if gear:
             entry["_coach_gear_id"] = gear
+            if "[coach-gear-choice]" in desc:
+                entry["_coach_gear_choice"] = True
         planned.append(entry)
     return planned
 
@@ -203,7 +205,8 @@ def _apply_coach_gear_ssot(shoe_ctx: dict, planned_workouts: list[dict]) -> dict
         return shoe_ctx
     rec = dict(shoe_ctx.get("shoeRecommendation") or {})
     eligible = rec.get("eligible")
-    if eligible is not None and pinned not in eligible:
+    deliberate = planned_workouts[0].get("_coach_gear_choice")
+    if not deliberate and eligible is not None and pinned not in eligible:
         # The pinned shoe fails today's hard filters (run category, carbon on
         # a belt, …) — a stale push-time pick must not re-surface a shoe the
         # advisor now rules out.

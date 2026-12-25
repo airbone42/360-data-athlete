@@ -217,10 +217,13 @@ not verdict"): the primary must fit the run category (an easy / Z2 /
 treadmill run never gets a race, carbon or tempo shoe) and must not be the
 shoe the athlete reports having worn yesterday or today. A run without logged
 gear makes rotation wrong: log the gear first, then re-run the advisor. If
-the result still contradicts the plan, name the shoe you recommend with a
-one-line reason, push with `--no-shoes` so the event carries no conflicting
-footer, and file the advisor defect as a development task. The athlete sees
-exactly one shoe statement.
+the result still contradicts the plan (or the athlete wants a different shoe),
+name the shoe you recommend with a one-line reason and push with
+`--shoe "<gear id or exact name>" --shoe-reason "<reason>"`, so the event
+carries that shoe and its `[coach-gear]` marker. Never use `--no-shoes` for
+this: without the footer `/analyse` re-derives the shoe and books the wrong one.
+If the advisor was wrong (not mere athlete preference), file the defect as a
+development task. The athlete sees exactly one shoe statement.
 
 The same recommendation is re-applied deterministically at push time
 (`push_workouts.py` embeds the footer + `[coach-gear]` marker), so the shoe
