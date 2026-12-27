@@ -756,6 +756,10 @@ count as a Grip session). Specialists then read the
 `{date, exercises_seen}` pairs to derive the true last-occurrence of any
 exercise across the type-history window.
 
+Besides the keyword mapping, every `<Name>: <n>x<m>` line of the main section
+is listed, so an exercise without a mapping entry still shows up (as written,
+without bracket suffixes).
+
 When a specialist's progression rationale cites a "last performed on
 <date>", that date must come from `exercises_seen` — not from the
 session name, not from an athlete NOTE, not from memory.

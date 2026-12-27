@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import date, timedelta
 
 from app import sports
@@ -94,6 +95,51 @@ _EXERCISE_KEYWORDS: dict[str, list[str]] = {
     # Mobility / WU markers (excluded from main scan)
 }
 
+# Names consolidated only from a set line's own name (never from cue text, so
+# "same load as goblet squat" does not count as a Goblet Squat session).
+_LINE_ALIASES: dict[str, list[str]] = {
+    "Squat Jump": ["squat jump"],
+    "Goblet Squat": ["goblet squat"],
+    "LH Back Squat": ["back squat"],
+    "Single-Leg Hip Thrust": ["single-leg hip thrust", "einbeiniger hip thrust"],
+    "Step-down": ["step-down", "step down"],
+    "Wadenheben einbeinig": ["wadenheben einbeinig", "einbeiniges wadenheben"],
+    "Side-Lying Hip Abduction": ["side-lying hip abduction", "side lying hip abduction"],
+    "Adduktoren-Squeeze": ["adduktoren-squeeze", "adductor squeeze"],
+    "Hüftbeuger-Halten": ["hüftbeuger-halten"],
+}
+
+# A prescription line in the standard format "<Name>: <sets>x<amount>", e.g.
+# "Wadenheben einbeinig: 2x8/Seite @ 12 kg" or "Inselpfad: 3–5×20–40s".
+_SET_LINE_RE = re.compile(
+    r"^[ \t]*(?:[-*•][ \t]+)?(?P<name>[^:|\n]{2,80}?)[ \t]*:[ \t*]*"
+    r"\d+(?:[-–]\d+)?[ \t]*[x×][ \t]*\d",
+    re.MULTILINE,
+)
+
+
+def _set_line_names(text: str) -> set[str]:
+    """Return one exercise name per set line, mapped to the canonical if known.
+
+    Unknown names are kept as written (without bracket suffixes), so a new
+    exercise shows up in the history without a mapping entry.
+    """
+    from app.utils.sanitize import escape_for_prompt
+
+    names: set[str] = set()
+    for match in _SET_LINE_RE.finditer(text):
+        name = re.sub(r"\([^)]*\)", "", match.group("name")).strip(" *_")
+        if not name:
+            continue
+        lower = name.lower()
+        aliased = [c for c, kws in _LINE_ALIASES.items() if any(k in lower for k in kws)]
+        if aliased:
+            names.update(aliased)
+        elif not any(k in lower for kws in _EXERCISE_KEYWORDS.values() for k in kws):
+            names.add(escape_for_prompt(name, max_len=80))
+    return names
+
+
 # Markers that delimit warm-up / cool-down so a wrist-curl in the WU doesn't
 # count as a Grip-session anchor. Same logic as `_strip_warmup_cooldown` in
 # the context builder — duplicated here so the type-history scanner does
@@ -132,7 +178,10 @@ def _hauptteil_text(notes: str) -> str:
 
 
 def _extract_exercises_seen(description: str | None) -> list[str]:
-    """Return the canonical exercise names mentioned in the HAUPTTEIL portion.
+    """Return the exercise names trained in the HAUPTTEIL portion.
+
+    Two sources: the keyword mapping (matches anywhere in the main section) and
+    every "<Name>: <n>x<m>" line, mapped or not.
 
     Surfaces the "what was actually trained" signal that specialists need to
     answer "when did the athlete last do exercise X?" — the field reaches
@@ -142,10 +191,11 @@ def _extract_exercises_seen(description: str | None) -> list[str]:
     """
     if not description:
         return []
-    haupt = _hauptteil_text(description).lower()
+    main_text = _hauptteil_text(description)
+    haupt = main_text.lower()
     if not haupt:
         return []
-    seen: set[str] = set()
+    seen: set[str] = _set_line_names(main_text)
     for canonical, keywords in _EXERCISE_KEYWORDS.items():
         if any(kw in haupt for kw in keywords):
             seen.add(canonical)
