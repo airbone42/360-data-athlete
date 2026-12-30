@@ -870,7 +870,7 @@ on the same day (strength ≥ 6 h later, see the same-day ordering above).
 | grip | Grip / forearm training (always with #ninja) |
 | upperbody | Upper-body Pull/Push (always with #ninja) — active Push/Pull locks come from `athlete_static.md` |
 
-- `#plyo` = stand-alone plyo unit >15 min (implicitly also `#beine`)
+- `#plyo` = planned plyo block, any duration (implicitly also `#beine`)
 - `#beine` = leg-focused strength without jump character (squats, lunges,
   RDL)
 - Plyo as a short warm-up (<10 min) is not tagged

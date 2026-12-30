@@ -102,7 +102,7 @@ Grund: Bein-Kraft vor dem Lauf erhöht metabolische Interferenz und CNS-Ermüdun
 | grip | Grip/Unterarm-Training (immer mit #ninja) |
 | upperbody | Upper Body Pull/Push (immer mit #ninja) — aktive Bewegungssperren laut `athlete_static.md` Risikozonen beachten |
 
-- `#plyo` = eigenständige Plyo-Einheit >15 min (setzt implizit auch `#legs`)
+- `#plyo` = geplanter Plyo-Block, egal wie kurz (setzt implizit auch `#legs`)
 - `#legs` = Kraft-Fokus Beine ohne Sprungcharakter (Squats, Lunges, RDL). Legacy-Alias `#beine` wird weiterhin akzeptiert.
 - Plyo als kurzes Warm-up (<10 min) wird nicht getaggt
 - `#ninja` = eigenständige Ninja-Session ≥15 min, triggert Ninja-Spezialisten

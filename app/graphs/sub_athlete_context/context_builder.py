@@ -1253,7 +1253,9 @@ _RECOVERY_RULES = RECOVERY_RULES
 # pre-fatigue stubs, daily physio routines) would otherwise falsely reset the
 # due-counter even though no real pillar stimulus happened. Thresholds align
 # with the tagging convention in training_paradigms.md:
-#   - Plyo standalone >15 min; ninja session ≥15 min triggers specialist
+#   - Plyo: no floor. Warm-up jumps are not tagged, so the tag alone marks a
+#     real dose, and a fresh jump block often takes only about 10 min.
+#   - Ninja session ≥15 min triggers specialist
 #   - Leg strength: plyo activation (~16 min, tagged "plyo"+"legs") must NOT
 #     reset the leg-strength counter — threshold at 20 min.
 #   - Core / mobility / balance: short mini blocks (<10 min) are companion
@@ -1263,7 +1265,7 @@ _RECOVERY_RULES = RECOVERY_RULES
 # site below.
 _COMPLEMENTARY_DUE: list[tuple[list[str], int, int, str, int]] = [
     (["legs"],     5, 7,  "Legs",     20),
-    (["plyo"],     3, 5,  "Plyo",     15),
+    (["plyo"],     3, 5,  "Plyo",     0),
     (["balance"],  5, 8,  "Balance",   BALANCE_MIN_DURATION_MIN),
     (["mobility"], 3, 5,  "Mobility",  8),
     (["core"],     4, 6,  "Core",     10),
