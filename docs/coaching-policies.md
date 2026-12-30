@@ -756,6 +756,11 @@ count as a Grip session). Specialists then read the
 `{date, exercises_seen}` pairs to derive the true last-occurrence of any
 exercise across the type-history window.
 
+The keyword mapping is matched against exercise names only: the text before
+the first `:` or `|` (or a dash after the dose). Cue and rationale text such as
+"Lateral Bounds only after clearance" does not count, and a line without a
+separator counts only when it carries a dose ("Dead Bug 10x").
+
 Besides the keyword mapping, every `<Name>: <n>x<m>` line of the main section
 is listed, so an exercise without a mapping entry still shows up (as written,
 without bracket suffixes).

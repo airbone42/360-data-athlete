@@ -50,8 +50,8 @@ def _pace_min_km(pace_ms: float | None) -> str | None:
     return f"{mins}:{secs:02d}/km"
 
 
-# Canonical exercise keywords for main-set-only scanning (the matcher
-# strips warm-up / cool-down sections). Used by the per-session
+# Canonical exercise keywords, matched against exercise names in the main set
+# only (the matcher strips warm-up / cool-down sections and cue text). Used by the per-session
 # `exercises_seen` field so a specialist can answer "when was exercise X
 # last performed?" without scanning prose. Add new keywords as new
 # exercises enter rotation. Keep entries lowercase; the matcher
@@ -140,6 +140,32 @@ def _set_line_names(text: str) -> set[str]:
     return names
 
 
+# A dose that turns a line without "Name:" into an exercise line ("Dead Bug
+# 10x", "Side Plank 30 s", "Curl-up 6/4/2").
+_DOSE_RE = re.compile(
+    r"\d\s*[x×]|\d/\d|\d\s*(?:s|sek|sec|min|m|wdh|reps?|sätze|sets|runden|rounds)\b",
+    re.IGNORECASE,
+)
+
+
+def _exercise_name(line: str) -> str:
+    """Return the name part of an exercise line, or "" for prose.
+
+    The name ends at the first ":" or "|"; without a ":" also at a spaced dash
+    that follows the dose ("Name 2m — cue"). Cue text may mention exercises
+    that were not performed ("Box Jumps only after clearance"), so it is never
+    searched. A line with neither separator counts only when it carries a dose.
+    """
+    bare = re.sub(r"\([^)]*\)", "", line)
+    name = re.split(r"[:|]", bare, maxsplit=1)[0]
+    head = re.split(r"\s[—–-]\s", name, maxsplit=1)[0]
+    if head != name and _DOSE_RE.search(head):
+        return head
+    if name != bare or _DOSE_RE.search(name):
+        return name
+    return ""
+
+
 # Markers that delimit warm-up / cool-down so a wrist-curl in the WU doesn't
 # count as a Grip-session anchor. Same logic as `_strip_warmup_cooldown` in
 # the context builder — duplicated here so the type-history scanner does
@@ -180,8 +206,8 @@ def _hauptteil_text(notes: str) -> str:
 def _extract_exercises_seen(description: str | None) -> list[str]:
     """Return the exercise names trained in the HAUPTTEIL portion.
 
-    Two sources: the keyword mapping (matches anywhere in the main section) and
-    every "<Name>: <n>x<m>" line, mapped or not.
+    Two sources: the keyword mapping (matched against the exercise name of each
+    main-section line) and every "<Name>: <n>x<m>" line, mapped or not.
 
     Surfaces the "what was actually trained" signal that specialists need to
     answer "when did the athlete last do exercise X?" — the field reaches
@@ -192,12 +218,12 @@ def _extract_exercises_seen(description: str | None) -> list[str]:
     if not description:
         return []
     main_text = _hauptteil_text(description)
-    haupt = main_text.lower()
-    if not haupt:
+    if not main_text:
         return []
+    names = "\n".join(_exercise_name(line) for line in main_text.splitlines()).lower()
     seen: set[str] = _set_line_names(main_text)
     for canonical, keywords in _EXERCISE_KEYWORDS.items():
-        if any(kw in haupt for kw in keywords):
+        if any(kw in names for kw in keywords):
             seen.add(canonical)
     return sorted(seen)
 
